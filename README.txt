@@ -1,4 +1,4 @@
-Arrow Shooter v1.1.0
+Arrow Shooter v1.2.0
 Accessible Directional Bug-Shooting Audio Game
 for Windows (NVDA), Linux and Sona (Linda), and Android (TalkBack)
 Built with NVGT (NonVisual Gaming Toolkit)
