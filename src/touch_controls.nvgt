@@ -1,0 +1,112 @@
+// Touch screen controls for Arrow Shooter on Android (and any touch screen).
+// Each gesture presses the same key a keyboard player would press, so the
+// menus and the game work the same way with touch as with keys.
+// Speech goes through the screen reader (TalkBack on Android, NVDA on
+// Windows, Linda or Orca on Linux) or through the phone's own voice.
+
+#include "touch.nvgt"
+
+touch_gesture_manager g_touch;
+bool g_touch_ready = false;
+
+// The gestures, in plain words. "How to Play" and "Touch gestures" read these.
+string[] touch_gesture_help = {
+	"Swipe up, down, left or right with one finger: walk and aim that way. In menus, swipe up and down to move through the choices.",
+	"Double tap with one finger: shoot an arrow. In menus, double tap to choose.",
+	"Swipe with two fingers: turn in place to face that way, without stepping.",
+	"Tap and hold with one finger: radar ping, says where the nearest bug is.",
+	"Tap once with two fingers: score, wave and bugs left.",
+	"Double tap with two fingers: health and power-ups.",
+	"Tap once with three fingers: your position and which way you face.",
+	"Swipe down with three fingers: pause menu. In menus, go back.",
+	"Double tap with three fingers, or F12 on a keyboard: on Android, switch speech between TalkBack and the phone's own voice.",
+	"With TalkBack on, start each gesture with a double tap and hold, then do the gesture, or turn TalkBack off while you play. TalkBack still reads everything the game says."
+};
+
+// Android speech. NVGT 0.90 cannot tell on Android whether TalkBack is on
+// (screen_reader_has_speech() is always false there), so it would always use
+// the phone's own voice. Arrow Shooter sends speech to TalkBack instead, as a
+// TalkBack announcement, unless the player switches to the phone's voice.
+bool g_android_talkback = true;
+
+string android_speech_path() {
+	return get_preferences_path("SonaGroop", "ArrowShooter") + "/android_speech.cfg";
+}
+
+string android_speech_filter(const string&in text) {
+	if (!g_android_talkback) return text;
+	if (!text.empty()) screen_reader_speak(text, true);
+	return ""; // nothing left for the phone's own voice
+}
+
+void android_speech_setup() {
+	if (!system_is_mobile) return;
+	if (file_exists(android_speech_path())) g_android_talkback = file_get_contents(android_speech_path()).trim_whitespace() != "voice";
+	@tts_default_text_processing_callback = android_speech_filter;
+}
+
+void android_speech_toggle() {
+	if (!system_is_mobile) {
+		speak("Speech always goes through your screen reader on this computer.", true);
+		return;
+	}
+	g_android_talkback = !g_android_talkback;
+	file_put_contents(android_speech_path(), g_android_talkback ? "talkback" : "voice");
+	if (!g_android_talkback) screen_reader_speak("Switched to the phone's own voice.", true);
+	speak(g_android_talkback ? "Speech now goes through TalkBack." : "Speech now uses the phone's own voice.", true);
+}
+
+void touch_setup() {
+	android_speech_setup();
+	if (g_touch_ready) return;
+	g_touch_ready = true;
+	dictionary map;
+	map.set("swipe_up1f", KEY_UP);
+	map.set("swipe_down1f", KEY_DOWN);
+	map.set("swipe_left1f", KEY_LEFT);
+	map.set("swipe_right1f", KEY_RIGHT);
+	map.set("double_tap1f", KEY_RETURN);
+	int[] turn_up = {KEY_LSHIFT, KEY_UP};
+	int[] turn_down = {KEY_LSHIFT, KEY_DOWN};
+	int[] turn_left = {KEY_LSHIFT, KEY_LEFT};
+	int[] turn_right = {KEY_LSHIFT, KEY_RIGHT};
+	map.set("swipe_up2f", turn_up);
+	map.set("swipe_down2f", turn_down);
+	map.set("swipe_left2f", turn_left);
+	map.set("swipe_right2f", turn_right);
+	map.set("long_press1f", KEY_SPACE);
+	map.set("single_tap2f", KEY_S);
+	map.set("double_tap2f", KEY_H);
+	map.set("single_tap3f", KEY_C);
+	map.set("swipe_down3f", KEY_ESCAPE);
+	map.set("double_tap3f", KEY_F12);
+	g_touch.add_touch_interface(touch_keyboard_interface(g_touch, map));
+}
+
+// Called on every step of the game and of every menu.
+void touch_monitor() {
+	if (!g_touch_ready) return;
+	g_touch.monitor();
+	if (key_pressed(KEY_F12)) android_speech_toggle();
+}
+
+// The Android Back button works like Escape: pause, or go back in a menu.
+bool back_pressed() {
+	return key_pressed(KEY_ESCAPE) || key_pressed(KEY_AC_BACK);
+}
+
+bool g_back_escape_down = false;
+
+// Runs on every step of every menu: touch gestures, and the Back button
+// pressed as Escape (let go again on the next step).
+void menu_touch_callback(menu@ m, string data) {
+	touch_monitor();
+	if (g_back_escape_down) {
+		simulate_key_up(KEY_ESCAPE);
+		g_back_escape_down = false;
+	}
+	if (key_pressed(KEY_AC_BACK)) {
+		simulate_key_down(KEY_ESCAPE);
+		g_back_escape_down = true;
+	}
+}

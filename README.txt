@@ -1,5 +1,6 @@
-Arrow Shooter v1.0.0
-Accessible Directional Bug-Shooting Audio Game for Windows
+Arrow Shooter v1.1.0
+Accessible Directional Bug-Shooting Audio Game
+for Windows (NVDA), Linux and Sona (Linda), and Android (TalkBack)
 Built with NVGT (NonVisual Gaming Toolkit)
 
 HOW TO PLAY
@@ -40,9 +41,40 @@ Defeated bugs sometimes drop sparkling power-ups:
 - Rapid Quiver: Double firing speed for 12 seconds.
 - Piercing Arrows: Double damage and arrows pass through multiple bugs for 12 seconds.
 
-SCREEN READERS AND TTS
-----------------------
-Arrow Shooter automatically uses your active Windows screen reader (NVDA, JAWS,
-Narrator, etc.) via NVGT screen reader integration, and falls back to SAPI TTS
-if no screen reader is running. You can also preview every sound in the
-"Learn Game Sounds" menu before playing.
+TOUCH SCREEN AND ANDROID
+------------------------
+- Swipe up, down, left or right with one finger: walk and aim that way.
+  In menus, swipe up and down to move through the choices.
+- Double tap with one finger: shoot an arrow. In menus, double tap to choose.
+- Swipe with two fingers: turn in place to face that way.
+- Tap and hold with one finger: radar ping.
+- Tap once with two fingers: score, wave and bugs left.
+- Double tap with two fingers: health and power-ups.
+- Tap once with three fingers: your position and which way you face.
+- Swipe down with three fingers, or the Back button: pause, or go back in a menu.
+- Double tap with three fingers, or F12: switch speech between TalkBack and
+  the phone's own voice. The game remembers your choice.
+With TalkBack on, if TalkBack catches a gesture instead of the game, start the
+gesture with a double tap and hold, or pause TalkBack while you play.
+TalkBack still reads everything the game says.
+
+SCREEN READERS AND SPEECH
+-------------------------
+- Windows: the game speaks through NVDA (or JAWS, Narrator and others), and
+  uses Windows voices (SAPI) if no screen reader is running.
+- Sona and Linux: the game speaks through Linda (or Orca), and uses
+  speech-dispatcher if no screen reader is running.
+- Android: the game speaks through TalkBack. If you do not use TalkBack,
+  double tap with three fingers to switch to the phone's own voice.
+You can preview every sound in the "Learn Game Sounds" menu before playing.
+
+INSTALLING
+----------
+- Windows: download ArrowShooter-Windows.zip from the latest GitHub release,
+  extract it, and run ArrowShooter.exe.
+- Android: download ArrowShooter.apk from the latest GitHub release and open it
+  to install. Allow installing from this source if Android asks.
+- Sona: in the game's folder run sona/install-local.sh. It appears in the
+  menu under Games.
+- Other Linux: download ArrowShooter-Linux.tar.gz, extract it, and run
+  ./ArrowShooter.

@@ -1,6 +1,6 @@
 # Arrow Shooter
 
-**Arrow Shooter** is an accessible, sound-first 2D directional bug-shooting game for **Windows**, built with **NVGT (NonVisual Gaming Toolkit)** and designed for blind and sighted players.
+**Arrow Shooter** is an accessible, sound-first 2D directional bug-shooting game for **Windows**, **Linux and Sona**, and **Android**, built with **NVGT (NonVisual Gaming Toolkit)** and designed for blind and sighted players.
 
 ## Features
 
@@ -9,7 +9,8 @@
 - **Target alignment tick**: Optional gentle harmonic tick alerts you when a bug is lined up straight in front of your bow, rising in pitch as the bug gets closer.
 - **5 Bug types and Boss waves**: Beetles, Flies, Wasps, Armored Tank Beetles, and the Swarm Queen Boss on every 5th wave.
 - **Power-ups and 4 modes**: Health Potion, Rapid Quiver, and Piercing Arrows across Easy, Normal, Hard, and Practice Arena modes.
-- **Full screen reader and TTS support**: Speaks menus, status checks, radar distances, and wave announcements automatically through Windows screen readers (NVDA, JAWS, Narrator) or SAPI speech, plus an interactive **Learn Game Sounds** menu.
+- **Full screen reader support on every system**: Speaks menus, status checks, radar distances, and wave announcements through NVDA (or JAWS, Narrator) on Windows, Linda (or Orca) on Sona and Linux, and TalkBack on Android. Falls back to SAPI, speech-dispatcher, or the phone's voice when no screen reader runs. Plus an interactive **Learn Game Sounds** menu.
+- **Touch gestures**: Swipe to walk and aim, double tap to shoot, and more. See README.txt for the full list.
 
 ## Controls
 
@@ -23,9 +24,12 @@
 - **Minus / Equals (or Page Down / Page Up)**: Adjust master volume.
 - **P or Escape**: Pause / Pause menu.
 
-## Playing on Windows
+## Installing
 
-Download `ArrowShooter-Windows.zip` from the latest GitHub Release, extract the folder, and run `ArrowShooter.exe`.
+- **Windows**: download `ArrowShooter-Windows.zip` from the latest GitHub Release, extract it, and run `ArrowShooter.exe`. NVDA reads the game.
+- **Android**: download `ArrowShooter.apk` from the latest release and open it to install. TalkBack reads the game. Double tap with three fingers to switch to the phone's own voice if you do not use TalkBack.
+- **Sona**: run `sona/install-local.sh` in this folder. Arrow Shooter appears in the menu under Games, and Linda reads it.
+- **Other Linux**: download `ArrowShooter-Linux.tar.gz`, extract it, and run `./ArrowShooter`. On NixOS, use `nix-build` instead.
 
 ## Building from Source
 
@@ -35,9 +39,18 @@ Requires **NVGT 0.90** (`https://nvgt.dev`).
 # Run automated logic tests
 nvgt tests/test_game_logic.nvgt
 
-# Compile portable Windows release bundle
+# Compile the Windows, Linux and Android versions
 nvgt -c -pwindows arrow_shooter.nvgt
+nvgt -c -plinux arrow_shooter.nvgt
+nvgt -c -pandroid arrow_shooter.nvgt   # needs the Android SDK (ANDROID_HOME)
+
+# Check that the Linux build speaks through Linda's speak service
+# (private test setup: nothing reaches your screen, speakers or screen reader)
+nix-build
+nix-shell -p 'python3.withPackages(p:[p.pygobject3])' dbus xvfb pulseaudio xdotool speechd --run tests/linux_speech_check.sh
 ```
+
+Note for Android: NVGT 0.90 passes an empty argument to `aapt2`, which then fails with "failed to open file". Put a small `aapt2` in front of the real one that drops empty arguments.
 
 To regenerate the 34 synthesized WAV sound files using Python 3:
 

@@ -1,4 +1,4 @@
-// Arrow Shooter: Accessible 2D directional bug-shooting audio game for Windows.
+// Arrow Shooter: Accessible 2D directional bug-shooting audio game for Windows, Linux and Android.
 // Built with NVGT (NonVisual Gaming Toolkit).
 
 #pragma asset "sounds"
@@ -7,10 +7,12 @@
 #include "src/game_logic.nvgt"
 #include "src/audio_manager.nvgt"
 #include "src/ui_menus.nvgt"
+#include "src/touch_controls.nvgt"
 
 void drain_keys() {
 	timer t;
 	while (t.elapsed < 300) {
+		touch_monitor();
 		if (!key_down(KEY_RETURN) && !key_down(KEY_NUMPAD_ENTER) && !key_down(KEY_ESCAPE) && !key_down(KEY_SPACE)) {
 			break;
 		}
@@ -84,6 +86,7 @@ string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, Audi
 
 	while (true) {
 		wait(5);
+		touch_monitor();
 		float dt = float(frame_timer.elapsed) / 1000.0;
 		frame_timer.restart();
 		if (dt > 0.05) dt = 0.05;
@@ -96,8 +99,8 @@ string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, Audi
 			exit();
 		}
 
-		// Pause menu
-		if (key_pressed(KEY_ESCAPE)) {
+		// Pause menu (Escape, the Android Back button, or three-finger swipe down)
+		if (back_pressed()) {
 			string res = handle_pause_overlay(world, settings, scores, audio);
 			if (res != "resume") return res;
 			frame_timer.restart();
@@ -110,6 +113,7 @@ string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, Audi
 			speak("Paused. Press P to resume or Escape for menu.", true);
 			while (true) {
 				wait(10);
+				touch_monitor();
 				if (key_pressed(KEY_F4) && (key_down(KEY_LALT) || key_down(KEY_RALT))) {
 					audio.stop_all(true);
 					settings.save();
@@ -122,7 +126,7 @@ string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, Audi
 					speak("Resumed", true);
 					break;
 				}
-				if (key_pressed(KEY_ESCAPE)) {
+				if (back_pressed()) {
 					string res = handle_pause_overlay(world, settings, scores, audio);
 					if (res != "resume") return res;
 					break;
@@ -242,6 +246,7 @@ void main() {
 	AudioManager audio;
 	audio.apply_settings(settings, false);
 
+	touch_setup();
 	speak("Welcome to Arrow Shooter!", true);
 
 	while (true) {

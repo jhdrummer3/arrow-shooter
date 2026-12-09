@@ -14,6 +14,7 @@ menu@ create_game_menu(string intro_text) {
 	m.sounds_suffix = ".wav";
 	m.wrap = true;
 	m.focus_first_item = true;
+	@m.background_callback = menu_touch_callback;
 	return m;
 }
 
@@ -166,6 +167,9 @@ void show_how_to_play_menu() {
 	m.add_item("Minus and Equals, or Page Down and Page Up: Adjust master volume.");
 	m.add_item("P or Escape: Pause the game and open the pause menu.");
 	m.add_item("Power-ups: Health Potion heals 2 HP, Rapid Quiver shoots faster, Piercing Arrows pierce bugs and deal double damage.");
+	m.add_item("Touch screen and phone controls follow.");
+	for (uint g = 0; g < touch_gesture_help.length(); g++) m.add_item(touch_gesture_help[g]);
+	m.add_item("Android Back button: pause the game, or go back in a menu.");
 	m.add_item("Go back", "back");
 	while (true) {
 		int idx = m.run();
