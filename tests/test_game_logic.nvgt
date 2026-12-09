@@ -1,0 +1,296 @@
+// Automated unit test suite for Arrow Shooter core logic.
+
+#include "../src/game_logic.nvgt"
+
+int g_passed = 0;
+int g_failed = 0;
+
+void assert_true(bool cond, string label) {
+	if (cond) {
+		g_passed++;
+	} else {
+		g_failed++;
+		println("FAIL: " + label);
+	}
+}
+
+void assert_eq_int(int actual, int expected, string label) {
+	if (actual == expected) {
+		g_passed++;
+	} else {
+		g_failed++;
+		println("FAIL: " + label + " (expected " + expected + ", got " + actual + ")");
+	}
+}
+
+void assert_near(float actual, float expected, float eps, string label) {
+	if (as_absf(actual - expected) <= eps) {
+		g_passed++;
+	} else {
+		g_failed++;
+		println("FAIL: " + label + " (expected ~" + expected + ", got " + actual + ")");
+	}
+}
+
+bool has_event(GameEvent@[]@ evts, int evt_type) {
+	for (uint i = 0; i < evts.length(); i++) {
+		if (evts[i].type == evt_type) return true;
+	}
+	return false;
+}
+
+void test_spawn_and_walls() {
+	GameWorld w;
+	w.reset(DIFF_NORMAL);
+	assert_near(w.player_x, 10.0, 0.001, "Initial player X is 10");
+	assert_near(w.player_y, 10.0, 0.001, "Initial player Y is 10");
+	assert_eq_int(w.player_dir, DIR_UP, "Initial player facing UP");
+	assert_eq_int(w.hp, 5, "Normal difficulty starts with 5 HP");
+
+	// Walk all the way up to fence and bump
+	for (int i = 0; i < 12; i++) w.move_player(DIR_UP);
+	assert_near(w.player_y, ARENA_MAX, 0.001, "Clamped at top fence");
+	GameEvent@[] evts = w.take_events();
+	assert_true(has_event(evts, EVT_WALL), "Top fence emits EVT_WALL");
+
+	// Walk to bottom fence
+	for (int i = 0; i < 25; i++) w.move_player(DIR_DOWN);
+	assert_near(w.player_y, ARENA_MIN, 0.001, "Clamped at bottom fence");
+
+	// Walk to left fence
+	for (int i = 0; i < 15; i++) w.move_player(DIR_LEFT);
+	assert_near(w.player_x, ARENA_MIN, 0.001, "Clamped at left fence");
+
+	// Walk to right fence
+	for (int i = 0; i < 25; i++) w.move_player(DIR_RIGHT);
+	assert_near(w.player_x, ARENA_MAX, 0.001, "Clamped at right fence");
+}
+
+void test_movement_and_turn_in_place() {
+	GameWorld w;
+	w.reset(DIFF_NORMAL);
+	w.take_events();
+
+	w.move_player(DIR_RIGHT);
+	assert_near(w.player_x, 11.0, 0.001, "Move right increments X");
+	assert_near(w.player_y, 10.0, 0.001, "Move right keeps Y");
+	assert_eq_int(w.player_dir, DIR_RIGHT, "Move right sets dir RIGHT");
+
+	w.move_player(DIR_UP);
+	assert_near(w.player_y, 11.0, 0.001, "Move up increments Y");
+	assert_eq_int(w.player_dir, DIR_UP, "Move up sets dir UP");
+
+	w.move_player(DIR_LEFT);
+	assert_near(w.player_x, 10.0, 0.001, "Move left decrements X");
+	assert_eq_int(w.player_dir, DIR_LEFT, "Move left sets dir LEFT");
+
+	w.move_player(DIR_DOWN);
+	assert_near(w.player_y, 10.0, 0.001, "Move down decrements Y");
+	assert_eq_int(w.player_dir, DIR_DOWN, "Move down sets dir DOWN");
+
+	w.turn_player(DIR_RIGHT);
+	assert_near(w.player_x, 10.0, 0.001, "Turn in place preserves X");
+	assert_near(w.player_y, 10.0, 0.001, "Turn in place preserves Y");
+	assert_eq_int(w.player_dir, DIR_RIGHT, "Turn in place updates direction");
+	GameEvent@[] evts = w.take_events();
+	assert_true(has_event(evts, EVT_TURN), "Turn emits EVT_TURN");
+}
+
+void test_shoot_all_four_directions() {
+	GameWorld w;
+	w.reset(DIFF_NORMAL);
+	w.bugs_remaining_to_spawn = 0;
+
+	int[] dirs = {DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT};
+	for (uint i = 0; i < dirs.length(); i++) {
+		w.turn_player(dirs[i]);
+		w.fire_cooldown_timer = 0.0;
+		bool ok = w.shoot_arrow();
+		assert_true(ok, "Arrow shoots in direction " + dir_name(dirs[i]));
+		ArrowProjectile@ a = w.arrows[w.arrows.length() - 1];
+		float start_x = a.x;
+		float start_y = a.y;
+		w.update(0.05);
+		assert_near(a.x - start_x, dir_dx(dirs[i]) * a.speed * 0.05, 0.05, "Arrow moves along X for " + dir_name(dirs[i]));
+		assert_near(a.y - start_y, dir_dy(dirs[i]) * a.speed * 0.05, 0.05, "Arrow moves along Y for " + dir_name(dirs[i]));
+	}
+}
+
+void test_arrow_hits_and_combo() {
+	GameWorld w;
+	w.reset(DIFF_NORMAL);
+	w.allow_random_drops = false;
+	w.bugs_remaining_to_spawn = 10;
+	w.spawn_timer = 999.0;
+
+	// 1 HP beetle straight up
+	Bug@ beetle = w.spawn_bug_at(BUG_BEETLE, 10.0, 15.0);
+	w.turn_player(DIR_UP);
+	assert_true(w.shoot_arrow(), "Shot at beetle");
+	for (int i = 0; i < 10; i++) w.update(0.03);
+	assert_true(!beetle.alive, "Beetle killed in 1 arrow");
+	assert_eq_int(w.bugs_killed, 1, "bugs_killed incremented to 1");
+	assert_eq_int(w.combo, 1, "combo incremented to 1");
+	assert_eq_int(w.score, 10, "Beetle awards 10 points");
+
+	// 2 HP wasp straight right
+	Bug@ wasp = w.spawn_bug_at(BUG_WASP, 16.0, 10.0);
+	w.turn_player(DIR_RIGHT);
+	w.fire_cooldown_timer = 0.0;
+	w.shoot_arrow();
+	for (int i = 0; i < 10; i++) w.update(0.03);
+	assert_true(wasp.alive, "Wasp survives first arrow");
+	assert_eq_int(wasp.hp, 1, "Wasp has 1 HP left");
+
+	w.fire_cooldown_timer = 0.0;
+	w.shoot_arrow();
+	for (int i = 0; i < 10; i++) w.update(0.03);
+	assert_true(!wasp.alive, "Wasp killed by second arrow");
+	assert_eq_int(w.combo, 2, "Combo incremented to 2");
+	assert_eq_int(w.score, 10 + 30, "Wasp awards 25 + 5 combo bonus");
+}
+
+void test_piercing_arrow() {
+	GameWorld w;
+	w.reset(DIFF_NORMAL);
+	w.allow_random_drops = false;
+	w.bugs_remaining_to_spawn = 0;
+	w.piercing_timer = 10.0;
+
+	Bug@ b1 = w.spawn_bug_at(BUG_WASP, 10.0, 14.0);
+	Bug@ b2 = w.spawn_bug_at(BUG_WASP, 10.0, 18.0);
+	w.turn_player(DIR_UP);
+	w.shoot_arrow();
+	for (int i = 0; i < 15; i++) w.update(0.03);
+	assert_true(!b1.alive, "Piercing arrow kills first 2-HP wasp");
+	assert_true(!b2.alive, "Piercing arrow pierces and kills second 2-HP wasp");
+	assert_eq_int(w.bugs_killed, 2, "Both wasps killed with 1 piercing shot");
+}
+
+void test_target_alignment() {
+	GameWorld w;
+	w.reset(DIFF_NORMAL);
+	w.bugs_remaining_to_spawn = 0;
+
+	w.spawn_bug_at(BUG_BEETLE, 10.4, 16.0);
+	w.turn_player(DIR_UP);
+	assert_near(w.get_aligned_bug_distance(), 6.0, 0.01, "Aligned bug UP returns distance 6");
+
+	w.turn_player(DIR_DOWN);
+	assert_near(w.get_aligned_bug_distance(), -1.0, 0.01, "Bug behind player returns -1");
+
+	w.turn_player(DIR_RIGHT);
+	assert_near(w.get_aligned_bug_distance(), -1.0, 0.01, "Off-axis bug returns -1");
+}
+
+void test_bug_bite_invuln_and_practice() {
+	GameWorld w;
+	w.reset(DIFF_NORMAL);
+	w.bugs_remaining_to_spawn = 10;
+	w.spawn_timer = 999.0;
+	w.combo = 3;
+
+	// Bug moves closer to player over time
+	Bug@ approach = w.spawn_bug_at(BUG_WASP, 10.0, 15.0);
+	float start_y = approach.y;
+	w.update(0.25);
+	assert_true(approach.y < start_y, "Bug approaches player along Y axis");
+	approach.alive = false;
+
+	Bug@ b = w.spawn_bug_at(BUG_WASP, 10.0, 10.7);
+	w.update(0.02);
+	assert_eq_int(w.hp, 4, "Bug bite deals 1 damage");
+	assert_eq_int(w.combo, 0, "Bug bite resets combo");
+	assert_true(w.invuln_timer > 0.5, "Invulnerability window activates");
+	assert_true(b.y > 12.0, "Biting bug knocked back away from player");
+
+	// Practice mode takes zero damage
+	GameWorld p;
+	p.reset(DIFF_PRACTICE);
+	p.bugs_remaining_to_spawn = 0;
+	int start_hp = p.hp;
+	p.spawn_bug_at(BUG_BEETLE, 10.0, 10.5);
+	p.update(0.02);
+	assert_eq_int(p.hp, start_hp, "Practice mode never loses HP");
+	assert_true(!p.game_over, "Practice mode never triggers game over");
+}
+
+void test_powerups() {
+	GameWorld w;
+	w.reset(DIFF_NORMAL);
+	w.bugs_remaining_to_spawn = 0;
+	w.hp = 2;
+
+	w.spawn_pickup_at(PICKUP_HEALTH, 10.0, 11.0);
+	w.move_player(DIR_UP);
+	assert_eq_int(w.hp, 4, "Health pickup restores +2 HP");
+
+	w.spawn_pickup_at(PICKUP_RAPID, 10.0, 12.0);
+	w.move_player(DIR_UP);
+	assert_true(w.rapid_timer > 11.0, "Rapid quiver activates 12s timer");
+	w.shoot_arrow();
+	assert_near(w.fire_cooldown_timer, 0.10, 0.01, "Rapid quiver reduces cooldown to 0.10s");
+
+	w.spawn_pickup_at(PICKUP_PIERCING, 10.0, 13.0);
+	w.move_player(DIR_UP);
+	assert_true(w.piercing_timer > 11.0, "Piercing arrows activates 12s timer");
+}
+
+void test_wave_progression_and_boss() {
+	GameWorld w;
+	w.reset(DIFF_NORMAL);
+	w.allow_random_drops = false;
+	assert_eq_int(w.wave, 1, "Starts on Wave 1");
+	assert_eq_int(w.bugs_remaining_to_spawn, 6, "Wave 1 has 6 bugs");
+
+	// Clear wave 1 manually
+	w.bugs_remaining_to_spawn = 0;
+	w.bugs.resize(0);
+	w.update(0.05);
+	assert_true(!w.wave_active, "Wave 1 clears when all bugs gone");
+	assert_true(w.score >= 50, "Wave 1 bonus awarded");
+
+	// Wait out wave pause (2.5s)
+	for (int i = 0; i < 60; i++) w.update(0.05);
+	assert_true(w.wave_active, "Wave 2 begins after pause");
+	assert_eq_int(w.wave, 2, "Wave counter advanced to 2");
+
+	// Test Wave 5 boss wave
+	w.wave = 4;
+	w.start_next_wave();
+	assert_eq_int(w.wave, 5, "Wave 5 active");
+	assert_true(w.boss_pending, "Wave 5 flags boss_pending");
+	w.spawn_wave_bug();
+	assert_eq_int(w.bugs[w.bugs.length() - 1].type, BUG_BOSS, "First spawn on Wave 5 is Swarm Queen Boss");
+}
+
+void test_radar_query() {
+	GameWorld w;
+	w.reset(DIFF_NORMAL);
+	w.bugs_remaining_to_spawn = 0;
+	w.spawn_bug_at(BUG_TANK, 14.0, 7.0);
+	float bx = 0.0;
+	float by = 0.0;
+	string desc = w.describe_nearest_bug(bx, by);
+	assert_near(bx, 14.0, 0.01, "Radar outputs bug X");
+	assert_near(by, 7.0, 0.01, "Radar outputs bug Y");
+	assert_true(desc.find("Tank Beetle") >= 0, "Radar names Tank Beetle");
+	assert_true(desc.find("4 steps right") >= 0, "Radar describes 4 steps right");
+	assert_true(desc.find("3 steps down") >= 0, "Radar describes 3 steps down");
+}
+
+void main() {
+	test_spawn_and_walls();
+	test_movement_and_turn_in_place();
+	test_shoot_all_four_directions();
+	test_arrow_hits_and_combo();
+	test_piercing_arrow();
+	test_target_alignment();
+	test_bug_bite_invuln_and_practice();
+	test_powerups();
+	test_wave_progression_and_boss();
+	test_radar_query();
+
+	println("Arrow Shooter Logic Tests: " + g_passed + " passed, " + g_failed + " failed.");
+	if (g_failed > 0) exit(1);
+}

@@ -1,0 +1,254 @@
+// Accessible NVGT menus for Arrow Shooter.
+
+#include "menu.nvgt"
+
+menu@ create_game_menu(string intro_text) {
+	menu m;
+	m.intro_text = intro_text;
+	m.click_sound = "menu_click";
+	m.select_sound = "menu_select";
+	m.edge_sound = "menu_edge";
+	m.open_sound = "menu_open";
+	m.close_sound = "menu_close";
+	m.sounds_prefix = "sounds/";
+	m.sounds_suffix = ".wav";
+	m.wrap = true;
+	m.focus_first_item = true;
+	return m;
+}
+
+string show_main_menu() {
+	menu@ m = create_game_menu("Arrow Shooter main menu. Use up and down arrows and press enter to select.");
+	m.add_item("Play Game, Normal", "play_normal");
+	m.add_item("Play Game, Easy", "play_easy");
+	m.add_item("Play Game, Hard", "play_hard");
+	m.add_item("Practice Arena", "play_practice");
+	m.add_item("Learn Game Sounds", "learn_sounds");
+	m.add_item("How to Play", "how_to_play");
+	m.add_item("High Scores", "high_scores");
+	m.add_item("Settings", "settings");
+	m.add_item("Exit", "exit");
+	int idx = m.run();
+	if (idx < 0) return "exit";
+	return m.selected_item_id;
+}
+
+string show_pause_menu(GameWorld@ world) {
+	string status = "Game paused. Wave " + world.wave + ", Score " + world.score + ", Health " + world.hp + " of " + world.max_hp + ".";
+	menu@ m = create_game_menu(status + " Use up and down arrows to choose.");
+	m.add_item("Resume Game", "resume");
+	m.add_item("Learn Game Sounds", "learn_sounds");
+	m.add_item("How to Play", "how_to_play");
+	m.add_item("Settings", "settings");
+	m.add_item("Restart Game", "restart");
+	m.add_item("Quit to Main Menu", "quit_menu");
+	int idx = m.run();
+	if (idx < 0) return "resume";
+	return m.selected_item_id;
+}
+
+string show_game_over_menu(GameWorld@ world, bool is_new_record) {
+	string headline = "Game over! ";
+	if (is_new_record) headline += "New high score! ";
+	headline += "Score " + world.score + ", Wave " + world.wave + ", Bugs defeated " + world.bugs_killed + ", Best combo " + world.best_combo + ".";
+	menu@ m = create_game_menu(headline + " Choose an option.");
+	m.add_item("Summary: " + headline, "summary");
+	m.add_item("Play Again", "play_again");
+	m.add_item("High Scores", "high_scores");
+	m.add_item("Main Menu", "main_menu");
+	m.add_item("Exit", "exit");
+	while (true) {
+		int idx = m.run();
+		if (idx < 0) return "main_menu";
+		if (m.selected_item_id == "summary") {
+			speak(headline, true);
+			m.automatic_intro = false;
+			continue;
+		}
+		return m.selected_item_id;
+	}
+	return "main_menu";
+}
+
+void show_learn_sounds_menu() {
+	menu@ m = create_game_menu("Learn game sounds. Press enter on a sound to hear it, or escape to go back.");
+	string[] names = {
+		"Footsteps on grass",
+		"Turn bow in place",
+		"Garden fence bump",
+		"Bow shoot",
+		"Arrow flying",
+		"Arrow hits fence",
+		"Target aligned tick",
+		"Beetle skittering",
+		"Fly buzzing",
+		"Wasp drone",
+		"Tank beetle rumble",
+		"Swarm Queen boss",
+		"Bug damaged",
+		"Bug splat",
+		"Power-up sparkle",
+		"Power-up collected",
+		"Health healed",
+		"Player bitten",
+		"Radar ping",
+		"Wave start fanfare",
+		"Wave cleared fanfare",
+		"Boss defeated fanfare"
+	};
+	string[] files = {
+		"sounds/step1.wav",
+		"sounds/turn.wav",
+		"sounds/wall.wav",
+		"sounds/bow_shoot.wav",
+		"sounds/arrow_fly.wav",
+		"sounds/arrow_wall.wav",
+		"sounds/target_lock.wav",
+		"sounds/bug_beetle.wav",
+		"sounds/bug_fly.wav",
+		"sounds/bug_wasp.wav",
+		"sounds/bug_tank.wav",
+		"sounds/bug_boss.wav",
+		"sounds/bug_hit.wav",
+		"sounds/bug_splat1.wav",
+		"sounds/pickup_loop.wav",
+		"sounds/pickup_get.wav",
+		"sounds/player_heal.wav",
+		"sounds/player_hurt.wav",
+		"sounds/radar_ping.wav",
+		"sounds/wave_start.wav",
+		"sounds/wave_clear.wav",
+		"sounds/boss_defeat.wav"
+	};
+	for (uint i = 0; i < names.length(); i++) {
+		m.add_item(names[i], "" + i);
+	}
+	m.add_item("Go back", "back");
+	m.select_sound = "";
+
+	sound preview;
+	int old_pos = -1;
+	while (true) {
+		wait(5);
+		bool running = m.monitor();
+		if (m.focused_item != old_pos) {
+			if (preview.active) preview.close();
+			old_pos = m.focused_item;
+		}
+		if (running) continue;
+		if (m.selected_item < 0 || m.selected_item >= int(files.length())) {
+			if (preview.active) preview.close();
+			m.play("menu_select");
+			return;
+		}
+		if (preview.active) preview.close();
+		if (preview.load(files[m.selected_item])) {
+			preview.play();
+		} else {
+			speak("Unable to load sound", true);
+		}
+	}
+}
+
+void show_how_to_play_menu() {
+	menu@ m = create_game_menu("How to play Arrow Shooter. Use up and down arrows to read each line, and escape to go back.");
+	m.add_item("Goal: Survive waves of garden bugs by listening for their direction and shooting arrows.");
+	m.add_item("Up, Down, Left, and Right arrows: Walk in that direction and aim your bow there.");
+	m.add_item("Hold Shift plus an arrow key: Turn to face that direction without taking a step.");
+	m.add_item("Enter: Shoot an arrow straight in the direction you are facing.");
+	m.add_item("Target tick: A soft tick tells you a bug is lined up in front of your bow.");
+	m.add_item("Space or R: Radar ping. Plays a ping at the nearest bug and speaks where it is.");
+	m.add_item("C: Speak your current coordinates and facing direction.");
+	m.add_item("H: Speak your current health and active power-ups.");
+	m.add_item("S: Speak your score, wave number, combo, and bugs remaining.");
+	m.add_item("T: Toggle target alignment tick on or off.");
+	m.add_item("Tab: Toggle 3D HRTF headphone audio on or off.");
+	m.add_item("Minus and Equals, or Page Down and Page Up: Adjust master volume.");
+	m.add_item("P or Escape: Pause the game and open the pause menu.");
+	m.add_item("Power-ups: Health Potion heals 2 HP, Rapid Quiver shoots faster, Piercing Arrows pierce bugs and deal double damage.");
+	m.add_item("Go back", "back");
+	while (true) {
+		int idx = m.run();
+		if (idx < 0 || m.selected_item_id == "back") return;
+		speak(m.get_item_text(idx), true);
+		m.automatic_intro = false;
+	}
+}
+
+void show_high_scores_menu(HighScores@ scores) {
+	menu@ m = create_game_menu("High scores. Use up and down arrows to read, or escape to go back.");
+	m.add_item("Normal: Best score " + scores.best_score_normal + ", Highest wave " + scores.best_wave_normal);
+	m.add_item("Easy: Best score " + scores.best_score_easy + ", Highest wave " + scores.best_wave_easy);
+	m.add_item("Hard: Best score " + scores.best_score_hard + ", Highest wave " + scores.best_wave_hard);
+	m.add_item("Go back", "back");
+	while (true) {
+		int idx = m.run();
+		if (idx < 0 || m.selected_item_id == "back") return;
+		speak(m.get_item_text(idx), true);
+		m.automatic_intro = false;
+	}
+}
+
+string format_volume_label(int vol_db) {
+	if (vol_db == 0) return "100 percent (0 dB)";
+	int pct = as_clampi(100 + vol_db * 3, 10, 100);
+	return pct + " percent (" + vol_db + " dB)";
+}
+
+void show_settings_menu(GameSettings@ settings, AudioManager@ audio, bool in_game = false) {
+	menu@ m = create_game_menu("Settings. Press enter on an option to change it, or escape to go back.");
+	int i_hrtf = m.add_item("3D HRTF Headphone Audio: " + (settings.hrtf ? "On" : "Off"), "hrtf");
+	int i_lock = m.add_item("Target Alignment Tick: " + (settings.target_lock ? "On" : "Off"), "target_lock");
+	int i_dir = m.add_item("Speak Direction When Turning: " + (settings.speak_direction ? "On" : "Off"), "speak_direction");
+	int i_amb = m.add_item("Garden Background Ambience: " + (settings.ambience ? "On" : "Off"), "ambience");
+	int i_vol = m.add_item("Master Volume: " + format_volume_label(settings.master_volume), "volume");
+	int i_tts = m.add_item("Speech and Screen Reader Settings", "tts");
+	m.add_item("Go back", "back");
+
+	while (true) {
+		int idx = m.run();
+		if (idx < 0 || m.selected_item_id == "back") {
+			settings.save();
+			return;
+		}
+		string id = m.selected_item_id;
+		if (id == "hrtf") {
+			settings.hrtf = !settings.hrtf;
+			audio.apply_settings(settings, in_game);
+			settings.save();
+			string lbl = "3D HRTF Headphone Audio: " + (settings.hrtf ? "On" : "Off");
+			m.set_item_text(i_hrtf, lbl);
+			speak(lbl, true);
+		} else if (id == "target_lock") {
+			settings.target_lock = !settings.target_lock;
+			settings.save();
+			string lbl = "Target Alignment Tick: " + (settings.target_lock ? "On" : "Off");
+			m.set_item_text(i_lock, lbl);
+			speak(lbl, true);
+		} else if (id == "speak_direction") {
+			settings.speak_direction = !settings.speak_direction;
+			settings.save();
+			string lbl = "Speak Direction When Turning: " + (settings.speak_direction ? "On" : "Off");
+			m.set_item_text(i_dir, lbl);
+			speak(lbl, true);
+		} else if (id == "ambience") {
+			settings.ambience = !settings.ambience;
+			audio.apply_settings(settings, in_game);
+			settings.save();
+			string lbl = "Garden Background Ambience: " + (settings.ambience ? "On" : "Off");
+			m.set_item_text(i_amb, lbl);
+			speak(lbl, true);
+		} else if (id == "volume") {
+			settings.master_volume -= 3;
+			if (settings.master_volume < -30) settings.master_volume = 0;
+			audio.apply_settings(settings, in_game);
+			settings.save();
+			string lbl = "Master Volume: " + format_volume_label(settings.master_volume);
+			m.set_item_text(i_vol, lbl);
+			speak(lbl, true);
+		} else if (id == "tts") {
+			tts_config(tts, true);
+		}
+		m.automatic_intro = false;
+	}
+}

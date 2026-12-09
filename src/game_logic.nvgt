@@ -1,0 +1,972 @@
+// Core game state, physics, waves, scoring, and persistence for Arrow Shooter.
+
+const float ARENA_MIN = 0.0;
+const float ARENA_MAX = 20.0;
+
+const int DIR_UP = 0;
+const int DIR_DOWN = 1;
+const int DIR_LEFT = 2;
+const int DIR_RIGHT = 3;
+
+const int DIFF_EASY = 0;
+const int DIFF_NORMAL = 1;
+const int DIFF_HARD = 2;
+const int DIFF_PRACTICE = 3;
+
+const int BUG_BEETLE = 0;
+const int BUG_FLY = 1;
+const int BUG_WASP = 2;
+const int BUG_TANK = 3;
+const int BUG_BOSS = 4;
+
+const int PICKUP_HEALTH = 0;
+const int PICKUP_RAPID = 1;
+const int PICKUP_PIERCING = 2;
+
+const int EVT_STEP = 1;
+const int EVT_TURN = 2;
+const int EVT_WALL = 3;
+const int EVT_SHOOT = 4;
+const int EVT_ARROW_WALL = 5;
+const int EVT_BUG_SPAWN = 6;
+const int EVT_BUG_HIT = 7;
+const int EVT_BUG_KILL = 8;
+const int EVT_BOSS_KILL = 9;
+const int EVT_PLAYER_HURT = 10;
+const int EVT_PICKUP_SPAWN = 11;
+const int EVT_PICKUP_GET = 12;
+const int EVT_WAVE_START = 13;
+const int EVT_WAVE_CLEAR = 14;
+const int EVT_GAME_OVER = 15;
+
+float as_clampf(float v, float lo, float hi) {
+	if (v < lo) return lo;
+	if (v > hi) return hi;
+	return v;
+}
+
+int as_clampi(int v, int lo, int hi) {
+	if (v < lo) return lo;
+	if (v > hi) return hi;
+	return v;
+}
+
+float as_absf(float v) {
+	return v < 0.0 ? -v : v;
+}
+
+int as_round_int(float v) {
+	return int(round(double(v), 0));
+}
+
+string dir_name(int dir) {
+	if (dir == DIR_UP) return "Up";
+	if (dir == DIR_DOWN) return "Down";
+	if (dir == DIR_LEFT) return "Left";
+	if (dir == DIR_RIGHT) return "Right";
+	return "Unknown";
+}
+
+float dir_dx(int dir) {
+	if (dir == DIR_LEFT) return -1.0;
+	if (dir == DIR_RIGHT) return 1.0;
+	return 0.0;
+}
+
+float dir_dy(int dir) {
+	if (dir == DIR_UP) return 1.0;
+	if (dir == DIR_DOWN) return -1.0;
+	return 0.0;
+}
+
+string bug_type_name(int t) {
+	if (t == BUG_BEETLE) return "Beetle";
+	if (t == BUG_FLY) return "Fly";
+	if (t == BUG_WASP) return "Wasp";
+	if (t == BUG_TANK) return "Tank Beetle";
+	if (t == BUG_BOSS) return "Swarm Queen";
+	return "Bug";
+}
+
+string pickup_type_name(int t) {
+	if (t == PICKUP_HEALTH) return "Health Potion";
+	if (t == PICKUP_RAPID) return "Rapid Quiver";
+	if (t == PICKUP_PIERCING) return "Piercing Arrows";
+	return "Power-up";
+}
+
+string difficulty_name(int diff) {
+	if (diff == DIFF_EASY) return "Easy";
+	if (diff == DIFF_NORMAL) return "Normal";
+	if (diff == DIFF_HARD) return "Hard";
+	if (diff == DIFF_PRACTICE) return "Practice";
+	return "Normal";
+}
+
+class Bug {
+	int id;
+	int type;
+	int hp;
+	int max_hp;
+	int points;
+	int sound_slot;
+	float x;
+	float y;
+	float speed;
+	float wander_angle;
+	float wander_timer;
+	float spawn_timer;
+	bool alive;
+
+	Bug() {
+		id = 0;
+		type = BUG_BEETLE;
+		hp = 1;
+		max_hp = 1;
+		points = 10;
+		sound_slot = -1;
+		x = 0.0;
+		y = 0.0;
+		speed = 1.6;
+		wander_angle = 0.0;
+		wander_timer = 0.0;
+		spawn_timer = 6.0;
+		alive = true;
+	}
+}
+
+class ArrowProjectile {
+	int id;
+	int dir;
+	int damage;
+	int sound_slot;
+	float x;
+	float y;
+	float speed;
+	bool piercing;
+	bool alive;
+	int[] hit_ids;
+
+	ArrowProjectile() {
+		id = 0;
+		dir = DIR_UP;
+		damage = 1;
+		sound_slot = -1;
+		x = 0.0;
+		y = 0.0;
+		speed = 30.0;
+		piercing = false;
+		alive = true;
+	}
+
+	bool already_hit(int bug_id) {
+		return hit_ids.find(bug_id) >= 0;
+	}
+}
+
+class Pickup {
+	int id;
+	int type;
+	int sound_slot;
+	float x;
+	float y;
+	float life_timer;
+	bool alive;
+
+	Pickup() {
+		id = 0;
+		type = PICKUP_HEALTH;
+		sound_slot = -1;
+		x = 0.0;
+		y = 0.0;
+		life_timer = 18.0;
+		alive = true;
+	}
+}
+
+class GameEvent {
+	int type;
+	float x;
+	float y;
+	int int_val;
+	string text;
+
+	GameEvent() {
+		type = 0;
+		x = 0.0;
+		y = 0.0;
+		int_val = 0;
+		text = "";
+	}
+
+	GameEvent(int t, float px, float py, int val = 0, string msg = "") {
+		type = t;
+		x = px;
+		y = py;
+		int_val = val;
+		text = msg;
+	}
+}
+
+class GameSettings {
+	bool hrtf = true;
+	bool target_lock = true;
+	bool speak_direction = false;
+	bool ambience = true;
+	int master_volume = 0; // dB from -30 to 0
+
+	string config_path() {
+		return get_preferences_path("SonaGroop", "ArrowShooter") + "/settings.cfg";
+	}
+
+	void load() {
+		string path = config_path();
+		if (!file_exists(path)) return;
+		string raw = file_get_contents(path);
+		if (raw.empty()) return;
+		string[]@ lines = raw.split("\n");
+		for (uint i = 0; i < lines.length(); i++) {
+			string line = lines[i].trim_whitespace();
+			if (line.empty()) continue;
+			int eq = line.find("=");
+			if (eq <= 0) continue;
+			string k = line.substr(0, eq).trim_whitespace();
+			string v = line.substr(eq + 1).trim_whitespace();
+			if (k == "hrtf") hrtf = (v == "1" || v == "true");
+			else if (k == "target_lock") target_lock = (v == "1" || v == "true");
+			else if (k == "speak_direction") speak_direction = (v == "1" || v == "true");
+			else if (k == "ambience") ambience = (v == "1" || v == "true");
+			else if (k == "master_volume") master_volume = as_clampi(parse_int(v), -30, 0);
+		}
+	}
+
+	bool save() {
+		string content = "";
+		content += "hrtf=" + (hrtf ? "1" : "0") + "\n";
+		content += "target_lock=" + (target_lock ? "1" : "0") + "\n";
+		content += "speak_direction=" + (speak_direction ? "1" : "0") + "\n";
+		content += "ambience=" + (ambience ? "1" : "0") + "\n";
+		content += "master_volume=" + master_volume + "\n";
+		return file_put_contents(config_path(), content);
+	}
+}
+
+class HighScores {
+	int best_score_easy = 0;
+	int best_wave_easy = 0;
+	int best_score_normal = 0;
+	int best_wave_normal = 0;
+	int best_score_hard = 0;
+	int best_wave_hard = 0;
+
+	string scores_path() {
+		return get_preferences_path("SonaGroop", "ArrowShooter") + "/scores.cfg";
+	}
+
+	void load() {
+		string path = scores_path();
+		if (!file_exists(path)) return;
+		string raw = file_get_contents(path);
+		if (raw.empty()) return;
+		string[]@ lines = raw.split("\n");
+		for (uint i = 0; i < lines.length(); i++) {
+			string line = lines[i].trim_whitespace();
+			if (line.empty()) continue;
+			int eq = line.find("=");
+			if (eq <= 0) continue;
+			string k = line.substr(0, eq).trim_whitespace();
+			int val = parse_int(line.substr(eq + 1).trim_whitespace());
+			if (val < 0) val = 0;
+			if (k == "best_score_easy") best_score_easy = val;
+			else if (k == "best_wave_easy") best_wave_easy = val;
+			else if (k == "best_score_normal") best_score_normal = val;
+			else if (k == "best_wave_normal") best_wave_normal = val;
+			else if (k == "best_score_hard") best_score_hard = val;
+			else if (k == "best_wave_hard") best_wave_hard = val;
+		}
+	}
+
+	bool save() {
+		string content = "";
+		content += "best_score_easy=" + best_score_easy + "\n";
+		content += "best_wave_easy=" + best_wave_easy + "\n";
+		content += "best_score_normal=" + best_score_normal + "\n";
+		content += "best_wave_normal=" + best_wave_normal + "\n";
+		content += "best_score_hard=" + best_score_hard + "\n";
+		content += "best_wave_hard=" + best_wave_hard + "\n";
+		return file_put_contents(scores_path(), content);
+	}
+
+	int get_best_score(int diff) {
+		if (diff == DIFF_EASY) return best_score_easy;
+		if (diff == DIFF_NORMAL) return best_score_normal;
+		if (diff == DIFF_HARD) return best_score_hard;
+		return 0;
+	}
+
+	int get_best_wave(int diff) {
+		if (diff == DIFF_EASY) return best_wave_easy;
+		if (diff == DIFF_NORMAL) return best_wave_normal;
+		if (diff == DIFF_HARD) return best_wave_hard;
+		return 0;
+	}
+
+	bool record(int diff, int score, int wave) {
+		bool is_new = false;
+		if (diff == DIFF_EASY) {
+			if (score > best_score_easy) { best_score_easy = score; is_new = true; }
+			if (wave > best_wave_easy) best_wave_easy = wave;
+		} else if (diff == DIFF_NORMAL) {
+			if (score > best_score_normal) { best_score_normal = score; is_new = true; }
+			if (wave > best_wave_normal) best_wave_normal = wave;
+		} else if (diff == DIFF_HARD) {
+			if (score > best_score_hard) { best_score_hard = score; is_new = true; }
+			if (wave > best_wave_hard) best_wave_hard = wave;
+		}
+		if (diff != DIFF_PRACTICE) save();
+		return is_new;
+	}
+}
+
+class GameWorld {
+	int difficulty;
+	float player_x;
+	float player_y;
+	int player_dir;
+	int hp;
+	int max_hp;
+	int score;
+	int combo;
+	int best_combo;
+	int wave;
+	int bugs_killed;
+	int arrows_fired;
+	int arrows_hit;
+	bool game_over;
+
+	float invuln_timer;
+	float fire_cooldown_timer;
+	float rapid_timer;
+	float piercing_timer;
+
+	int bugs_remaining_to_spawn;
+	float spawn_timer;
+	float wave_pause_timer;
+	bool wave_active;
+	bool boss_pending;
+	int practice_cycle;
+	bool allow_random_drops;
+
+	int next_entity_id;
+	Bug@[] bugs;
+	ArrowProjectile@[] arrows;
+	Pickup@[] pickups;
+	GameEvent@[] events;
+
+	GameWorld() {
+		allow_random_drops = true;
+		reset(DIFF_NORMAL);
+	}
+
+	void reset(int diff = DIFF_NORMAL) {
+		difficulty = diff;
+		player_x = 10.0;
+		player_y = 10.0;
+		player_dir = DIR_UP;
+
+		if (diff == DIFF_EASY) max_hp = 7;
+		else if (diff == DIFF_HARD) max_hp = 4;
+		else if (diff == DIFF_PRACTICE) max_hp = 99;
+		else max_hp = 5;
+
+		hp = max_hp;
+		score = 0;
+		combo = 0;
+		best_combo = 0;
+		wave = 0;
+		bugs_killed = 0;
+		arrows_fired = 0;
+		arrows_hit = 0;
+		game_over = false;
+
+		invuln_timer = 0.0;
+		fire_cooldown_timer = 0.0;
+		rapid_timer = 0.0;
+		piercing_timer = 0.0;
+
+		bugs_remaining_to_spawn = 0;
+		spawn_timer = 0.0;
+		wave_pause_timer = 0.0;
+		wave_active = false;
+		boss_pending = false;
+		practice_cycle = 0;
+		next_entity_id = 1;
+
+		bugs.resize(0);
+		arrows.resize(0);
+		pickups.resize(0);
+		events.resize(0);
+
+		start_next_wave();
+	}
+
+	float speed_multiplier() {
+		if (difficulty == DIFF_EASY) return 0.75;
+		if (difficulty == DIFF_HARD) return 1.25;
+		if (difficulty == DIFF_PRACTICE) return 0.75;
+		return 1.0;
+	}
+
+	float score_multiplier() {
+		if (difficulty == DIFF_HARD) return 1.5;
+		return 1.0;
+	}
+
+	void emit(int t, float x, float y, int val = 0, string msg = "") {
+		events.insert_last(GameEvent(t, x, y, val, msg));
+	}
+
+	GameEvent@[] take_events() {
+		GameEvent@[] copy = events;
+		events.resize(0);
+		return copy;
+	}
+
+	int count_alive_bugs() {
+		int c = 0;
+		for (uint i = 0; i < bugs.length(); i++) {
+			if (bugs[i].alive) c++;
+		}
+		return c;
+	}
+
+	int total_bugs_left_in_wave() {
+		return count_alive_bugs() + bugs_remaining_to_spawn;
+	}
+
+	void start_next_wave() {
+		wave++;
+		wave_active = true;
+		wave_pause_timer = 0.0;
+		if (difficulty == DIFF_PRACTICE) {
+			bugs_remaining_to_spawn = 1;
+			boss_pending = false;
+			spawn_timer = 0.25;
+			emit(EVT_WAVE_START, player_x, player_y, wave, "Practice arena");
+			return;
+		}
+		bugs_remaining_to_spawn = 4 + wave * 2;
+		boss_pending = (wave % 5 == 0);
+		spawn_timer = 0.25;
+		string msg = "Wave " + wave;
+		if (boss_pending) msg += ", Swarm Queen incoming!";
+		emit(EVT_WAVE_START, player_x, player_y, wave, msg);
+	}
+
+	void move_player(int dir) {
+		if (game_over) return;
+		player_dir = dir;
+		float nx = player_x + dir_dx(dir);
+		float ny = player_y + dir_dy(dir);
+		if (nx < ARENA_MIN || nx > ARENA_MAX || ny < ARENA_MIN || ny > ARENA_MAX) {
+			emit(EVT_WALL, player_x + dir_dx(dir) * 0.5, player_y + dir_dy(dir) * 0.5, dir, "Fence");
+			return;
+		}
+		player_x = nx;
+		player_y = ny;
+		emit(EVT_STEP, player_x, player_y, dir);
+		collect_nearby_pickups();
+	}
+
+	void turn_player(int dir) {
+		if (game_over) return;
+		player_dir = dir;
+		emit(EVT_TURN, player_x + dir_dx(dir) * 1.5, player_y + dir_dy(dir) * 1.5, dir, dir_name(dir));
+	}
+
+	bool shoot_arrow() {
+		if (game_over) return false;
+		if (fire_cooldown_timer > 0.0) return false;
+		ArrowProjectile a;
+		a.id = next_entity_id++;
+		a.dir = player_dir;
+		a.piercing = (piercing_timer > 0.0);
+		a.damage = a.piercing ? 2 : 1;
+		a.x = player_x + dir_dx(player_dir) * 0.35;
+		a.y = player_y + dir_dy(player_dir) * 0.35;
+		a.speed = 30.0;
+		a.alive = true;
+		arrows.insert_last(a);
+
+		arrows_fired++;
+		fire_cooldown_timer = (rapid_timer > 0.0) ? 0.10 : 0.24;
+		emit(EVT_SHOOT, player_x + dir_dx(player_dir) * 0.5, player_y + dir_dy(player_dir) * 0.5, a.id);
+		return true;
+	}
+
+	Bug@ create_bug(int bug_type, float bx, float by) {
+		Bug b;
+		b.id = next_entity_id++;
+		b.type = bug_type;
+		b.x = as_clampf(bx, ARENA_MIN, ARENA_MAX);
+		b.y = as_clampf(by, ARENA_MIN, ARENA_MAX);
+		b.alive = true;
+		float mult = speed_multiplier();
+		if (bug_type == BUG_BEETLE) {
+			b.max_hp = 1;
+			b.speed = 1.60 * mult;
+			b.points = 10;
+		} else if (bug_type == BUG_FLY) {
+			b.max_hp = 1;
+			b.speed = 2.30 * mult;
+			b.points = 15;
+		} else if (bug_type == BUG_WASP) {
+			b.max_hp = 2;
+			b.speed = 2.10 * mult;
+			b.points = 25;
+		} else if (bug_type == BUG_TANK) {
+			b.max_hp = 3;
+			b.speed = 1.15 * mult;
+			b.points = 40;
+		} else {
+			int tier = (wave >= 5) ? ((wave / 5) - 1) : 0;
+			b.max_hp = 8 + tier * 2;
+			b.speed = 1.35 * mult;
+			b.points = 150;
+		}
+		b.hp = b.max_hp;
+		b.wander_angle = float(random(0, 359)) * 0.01745329;
+		b.wander_timer = 0.8;
+		b.spawn_timer = 6.0;
+		return b;
+	}
+
+	Bug@ spawn_bug_at(int bug_type, float bx, float by) {
+		Bug@ b = create_bug(bug_type, bx, by);
+		bugs.insert_last(b);
+		emit(EVT_BUG_SPAWN, b.x, b.y, b.id, bug_type_name(bug_type));
+		return b;
+	}
+
+	int pick_bug_type_for_wave() {
+		if (difficulty == DIFF_PRACTICE) {
+			int t = practice_cycle % 4;
+			practice_cycle++;
+			return t;
+		}
+		if (boss_pending) {
+			boss_pending = false;
+			return BUG_BOSS;
+		}
+		int r = random(1, 100);
+		if (wave == 1) {
+			return (r <= 65) ? BUG_BEETLE : BUG_FLY;
+		} else if (wave == 2) {
+			if (r <= 40) return BUG_BEETLE;
+			if (r <= 75) return BUG_FLY;
+			return BUG_WASP;
+		} else {
+			if (r <= 25) return BUG_BEETLE;
+			if (r <= 55) return BUG_FLY;
+			if (r <= 82) return BUG_WASP;
+			return BUG_TANK;
+		}
+	}
+
+	void pick_spawn_coords(float &out sx, float &out sy) {
+		for (int attempt = 0; attempt < 20; attempt++) {
+			int edge = random(0, 3);
+			if (edge == 0) {
+				sx = float(random(0, 20));
+				sy = ARENA_MAX;
+			} else if (edge == 1) {
+				sx = float(random(0, 20));
+				sy = ARENA_MIN;
+			} else if (edge == 2) {
+				sx = ARENA_MIN;
+				sy = float(random(0, 20));
+			} else {
+				sx = ARENA_MAX;
+				sy = float(random(0, 20));
+			}
+			float dx = sx - player_x;
+			float dy = sy - player_y;
+			if (dx * dx + dy * dy >= 36.0) return;
+		}
+		// Fallback opposite corner if player hugs edges
+		sx = (player_x < 10.0) ? ARENA_MAX : ARENA_MIN;
+		sy = (player_y < 10.0) ? ARENA_MAX : ARENA_MIN;
+	}
+
+	void spawn_wave_bug() {
+		if (bugs_remaining_to_spawn <= 0) return;
+		float sx = 0.0;
+		float sy = 0.0;
+		pick_spawn_coords(sx, sy);
+		int btype = pick_bug_type_for_wave();
+		bugs_remaining_to_spawn--;
+		spawn_bug_at(btype, sx, sy);
+	}
+
+	void spawn_pickup_at(int ptype, float px, float py) {
+		Pickup p;
+		p.id = next_entity_id++;
+		p.type = ptype;
+		p.x = as_clampf(px, ARENA_MIN, ARENA_MAX);
+		p.y = as_clampf(py, ARENA_MIN, ARENA_MAX);
+		p.life_timer = 18.0;
+		p.alive = true;
+		pickups.insert_last(p);
+		emit(EVT_PICKUP_SPAWN, p.x, p.y, p.id, pickup_type_name(ptype));
+	}
+
+	void collect_nearby_pickups() {
+		for (uint i = 0; i < pickups.length(); i++) {
+			Pickup@ p = pickups[i];
+			if (!p.alive) continue;
+			float dx = p.x - player_x;
+			float dy = p.y - player_y;
+			if (dx * dx + dy * dy <= 1.5 * 1.5) {
+				p.alive = false;
+				if (p.type == PICKUP_HEALTH) {
+					if (difficulty != DIFF_PRACTICE) {
+						hp = as_clampi(hp + 2, 0, max_hp);
+					}
+					emit(EVT_PICKUP_GET, p.x, p.y, p.type, "Healed, " + hp + " health");
+				} else if (p.type == PICKUP_RAPID) {
+					rapid_timer = 12.0;
+					emit(EVT_PICKUP_GET, p.x, p.y, p.type, "Rapid quiver for 12 seconds");
+				} else {
+					piercing_timer = 12.0;
+					emit(EVT_PICKUP_GET, p.x, p.y, p.type, "Piercing arrows for 12 seconds");
+				}
+			}
+		}
+	}
+
+	void kill_bug(Bug@ b) {
+		if (!b.alive) return;
+		b.alive = false;
+		bugs_killed++;
+		combo++;
+		if (combo > best_combo) best_combo = combo;
+
+		int combo_bonus = as_clampi((combo - 1) * 5, 0, 50);
+		int gained = as_round_int((float(b.points) + float(combo_bonus)) * score_multiplier());
+		score += gained;
+
+		if (b.type == BUG_BOSS) {
+			emit(EVT_BOSS_KILL, b.x, b.y, b.id, "Swarm Queen defeated! Plus " + gained + " points");
+			int ptype = random(0, 2);
+			spawn_pickup_at(ptype, b.x, b.y);
+		} else {
+			emit(EVT_BUG_KILL, b.x, b.y, b.id, bug_type_name(b.type) + " down");
+			if (allow_random_drops && difficulty != DIFF_PRACTICE && random(1, 100) <= 22) {
+				int ptype = random(0, 2);
+				if (hp < max_hp && random(1, 100) <= 50) ptype = PICKUP_HEALTH;
+				spawn_pickup_at(ptype, b.x, b.y);
+			}
+		}
+	}
+
+	bool check_arrow_vs_bugs(ArrowProjectile@ a) {
+		for (uint j = 0; j < bugs.length(); j++) {
+			Bug@ b = bugs[j];
+			if (!b.alive) continue;
+			if (a.already_hit(b.id)) continue;
+			float dx = b.x - a.x;
+			float dy = b.y - a.y;
+			bool hit = false;
+			if (a.dir == DIR_UP || a.dir == DIR_DOWN) {
+				hit = (as_absf(dx) <= 1.25 && as_absf(dy) <= 1.25);
+			} else {
+				hit = (as_absf(dy) <= 1.25 && as_absf(dx) <= 1.25);
+			}
+			if (hit) {
+				a.hit_ids.insert_last(b.id);
+				arrows_hit++;
+				b.hp -= a.damage;
+				if (b.hp <= 0) {
+					kill_bug(b);
+				} else {
+					emit(EVT_BUG_HIT, b.x, b.y, b.id, bug_type_name(b.type) + " hit, " + b.hp + " left");
+				}
+				if (!a.piercing) {
+					a.alive = false;
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	void update_arrows(float dt) {
+		for (uint i = 0; i < arrows.length(); i++) {
+			ArrowProjectile@ a = arrows[i];
+			if (!a.alive) continue;
+			float total_dist = a.speed * dt;
+			int steps = int(ceil(total_dist / 0.35));
+			if (steps < 1) steps = 1;
+			float step_dist = total_dist / float(steps);
+			float adx = dir_dx(a.dir);
+			float ady = dir_dy(a.dir);
+
+			for (int s = 0; s < steps; s++) {
+				a.x += adx * step_dist;
+				a.y += ady * step_dist;
+				if (check_arrow_vs_bugs(a)) break;
+				if (a.x < ARENA_MIN - 0.25 || a.x > ARENA_MAX + 0.25 || a.y < ARENA_MIN - 0.25 || a.y > ARENA_MAX + 0.25) {
+					a.alive = false;
+					emit(EVT_ARROW_WALL, as_clampf(a.x, ARENA_MIN, ARENA_MAX), as_clampf(a.y, ARENA_MIN, ARENA_MAX), a.id);
+					break;
+				}
+			}
+		}
+	}
+
+	void update_bugs(float dt) {
+		for (uint i = 0; i < bugs.length(); i++) {
+			Bug@ b = bugs[i];
+			if (!b.alive) continue;
+
+			// Boss minion spawning
+			if (b.type == BUG_BOSS && difficulty != DIFF_PRACTICE) {
+				b.spawn_timer -= dt;
+				if (b.spawn_timer <= 0.0) {
+					b.spawn_timer = 6.0;
+					if (count_alive_bugs() < 7) {
+						float mx = as_clampf(b.x + float(random(-2, 2)), ARENA_MIN, ARENA_MAX);
+						float my = as_clampf(b.y + float(random(-2, 2)), ARENA_MIN, ARENA_MAX);
+						spawn_bug_at(BUG_FLY, mx, my);
+					}
+				}
+			}
+
+			float to_px = player_x - b.x;
+			float to_py = player_y - b.y;
+			float dist = sqrt(to_px * to_px + to_py * to_py);
+
+			if (dist > 0.001) {
+				float nx = to_px / dist;
+				float ny = to_py / dist;
+				float move_x = nx;
+				float move_y = ny;
+
+				if (b.type == BUG_FLY) {
+					b.wander_timer -= dt;
+					if (b.wander_timer <= 0.0) {
+						b.wander_timer = 0.55;
+						b.wander_angle = float(random(-70, 70)) * 0.01745329;
+					}
+					float c = cos(b.wander_angle);
+					float s = sin(b.wander_angle);
+					move_x = nx * c - ny * s;
+					move_y = nx * s + ny * c;
+				} else if (b.type == BUG_BEETLE) {
+					b.wander_timer -= dt;
+					if (b.wander_timer <= 0.0) {
+						b.wander_timer = 1.1;
+						b.wander_angle = float(random(-30, 30)) * 0.01745329;
+					}
+					float c = cos(b.wander_angle);
+					float s = sin(b.wander_angle);
+					move_x = nx * c - ny * s;
+					move_y = nx * s + ny * c;
+				}
+
+				b.x = as_clampf(b.x + move_x * b.speed * dt, ARENA_MIN, ARENA_MAX);
+				b.y = as_clampf(b.y + move_y * b.speed * dt, ARENA_MIN, ARENA_MAX);
+			}
+
+			// Re-evaluate distance after movement for bite check
+			to_px = player_x - b.x;
+			to_py = player_y - b.y;
+			dist = sqrt(to_px * to_px + to_py * to_py);
+			if (dist <= 0.95) {
+				if (invuln_timer <= 0.0) {
+					invuln_timer = 1.2;
+					combo = 0;
+					if (difficulty != DIFF_PRACTICE) {
+						hp--;
+					}
+					// Knock bug back 3 tiles away from player so player isn't chain-bitten
+					float kx = -to_px;
+					float ky = -to_py;
+					if (dist > 0.001) {
+						kx /= dist;
+						ky /= dist;
+					} else {
+						kx = -dir_dx(player_dir);
+						ky = -dir_dy(player_dir);
+					}
+					b.x = as_clampf(b.x + kx * 3.0, ARENA_MIN, ARENA_MAX);
+					b.y = as_clampf(b.y + ky * 3.0, ARENA_MIN, ARENA_MAX);
+
+					if (difficulty != DIFF_PRACTICE && hp <= 0) {
+						hp = 0;
+						game_over = true;
+						emit(EVT_PLAYER_HURT, player_x, player_y, hp, "Game over");
+						emit(EVT_GAME_OVER, player_x, player_y, score, "Game over");
+						return;
+					} else {
+						string msg = (difficulty == DIFF_PRACTICE)
+							? "Bitten by " + bug_type_name(b.type)
+							: "Ouch! " + hp + " health left";
+						emit(EVT_PLAYER_HURT, b.x, b.y, hp, msg);
+					}
+				}
+			}
+		}
+	}
+
+	void update_pickups(float dt) {
+		collect_nearby_pickups();
+		for (uint i = 0; i < pickups.length(); i++) {
+			Pickup@ p = pickups[i];
+			if (!p.alive) continue;
+			p.life_timer -= dt;
+			if (p.life_timer <= 0.0) {
+				p.alive = false;
+			}
+		}
+	}
+
+	void update(float dt) {
+		if (game_over) return;
+		if (dt <= 0.0) return;
+
+		if (invuln_timer > 0.0) invuln_timer = as_clampf(invuln_timer - dt, 0.0, 10.0);
+		if (fire_cooldown_timer > 0.0) fire_cooldown_timer = as_clampf(fire_cooldown_timer - dt, 0.0, 10.0);
+		if (rapid_timer > 0.0) rapid_timer = as_clampf(rapid_timer - dt, 0.0, 60.0);
+		if (piercing_timer > 0.0) piercing_timer = as_clampf(piercing_timer - dt, 0.0, 60.0);
+
+		update_arrows(dt);
+		update_bugs(dt);
+		if (game_over) return;
+		update_pickups(dt);
+
+		// Wave spawning & progression
+		if (difficulty == DIFF_PRACTICE) {
+			if (count_alive_bugs() == 0) {
+				if (bugs_remaining_to_spawn <= 0) bugs_remaining_to_spawn = 1;
+				spawn_timer -= dt;
+				if (spawn_timer <= 0.0) {
+					spawn_wave_bug();
+					spawn_timer = 0.8;
+				}
+			}
+		} else if (wave_active) {
+			int max_concurrent = as_clampi(2 + wave, 3, 6);
+			if (bugs_remaining_to_spawn > 0 && count_alive_bugs() < max_concurrent) {
+				spawn_timer -= dt;
+				if (spawn_timer <= 0.0) {
+					spawn_wave_bug();
+					float base_interval = 1.65 - float(wave) * 0.08;
+					spawn_timer = as_clampf(base_interval, 0.65, 1.65);
+				}
+			}
+			if (bugs_remaining_to_spawn <= 0 && count_alive_bugs() == 0) {
+				wave_active = false;
+				wave_pause_timer = 2.5;
+				int wave_bonus = as_round_int(float(wave * 50) * score_multiplier());
+				score += wave_bonus;
+				if (hp < max_hp) hp = as_clampi(hp + 1, 0, max_hp);
+				emit(EVT_WAVE_CLEAR, player_x, player_y, wave, "Wave " + wave + " cleared! Plus " + wave_bonus + " bonus");
+			}
+		} else {
+			wave_pause_timer -= dt;
+			if (wave_pause_timer <= 0.0) {
+				start_next_wave();
+			}
+		}
+	}
+
+	// Returns distance to closest alive bug aligned along player_dir within perpendicular tolerance 1.25, or -1.0 if none.
+	float get_aligned_bug_distance() {
+		float best = -1.0;
+		for (uint i = 0; i < bugs.length(); i++) {
+			Bug@ b = bugs[i];
+			if (!b.alive) continue;
+			float dx = b.x - player_x;
+			float dy = b.y - player_y;
+			float forward = 0.0;
+			float perp = 999.0;
+			if (player_dir == DIR_UP) {
+				forward = dy;
+				perp = as_absf(dx);
+			} else if (player_dir == DIR_DOWN) {
+				forward = -dy;
+				perp = as_absf(dx);
+			} else if (player_dir == DIR_LEFT) {
+				forward = -dx;
+				perp = as_absf(dy);
+			} else if (player_dir == DIR_RIGHT) {
+				forward = dx;
+				perp = as_absf(dy);
+			}
+			if (forward > 0.0 && perp <= 1.25) {
+				if (best < 0.0 || forward < best) best = forward;
+			}
+		}
+		return best;
+	}
+
+	Bug@ get_nearest_bug() {
+		Bug@ best = null;
+		float best_d2 = 999999.0;
+		for (uint i = 0; i < bugs.length(); i++) {
+			Bug@ b = bugs[i];
+			if (!b.alive) continue;
+			float dx = b.x - player_x;
+			float dy = b.y - player_y;
+			float d2 = dx * dx + dy * dy;
+			if (d2 < best_d2) {
+				best_d2 = d2;
+				@best = b;
+			}
+		}
+		return best;
+	}
+
+	string describe_nearest_bug(float &out bx, float &out by) {
+		Bug@ b = get_nearest_bug();
+		if (@b == null) {
+			bx = player_x;
+			by = player_y;
+			return "No bugs nearby";
+		}
+		bx = b.x;
+		by = b.y;
+		int dx = as_round_int(b.x - player_x);
+		int dy = as_round_int(b.y - player_y);
+		string[] parts;
+		if (dx > 0) parts.insert_last(dx + (dx == 1 ? " step right" : " steps right"));
+		else if (dx < 0) {
+			int adx = -dx;
+			parts.insert_last(adx + (adx == 1 ? " step left" : " steps left"));
+		}
+		if (dy > 0) parts.insert_last(dy + (dy == 1 ? " step up" : " steps up"));
+		else if (dy < 0) {
+			int ady = -dy;
+			parts.insert_last(ady + (ady == 1 ? " step down" : " steps down"));
+		}
+		if (parts.length() == 0) {
+			return bug_type_name(b.type) + ", right next to you";
+		}
+		string pos_desc = parts[0];
+		if (parts.length() > 1) pos_desc += ", " + parts[1];
+		return bug_type_name(b.type) + ", " + pos_desc;
+	}
+
+	void prune_dead() {
+		for (int i = int(bugs.length()) - 1; i >= 0; i--) {
+			if (!bugs[i].alive && bugs[i].sound_slot < 0) bugs.remove_at(i);
+		}
+		for (int i = int(arrows.length()) - 1; i >= 0; i--) {
+			if (!arrows[i].alive && arrows[i].sound_slot < 0) arrows.remove_at(i);
+		}
+		for (int i = int(pickups.length()) - 1; i >= 0; i--) {
+			if (!pickups[i].alive && pickups[i].sound_slot < 0) pickups.remove_at(i);
+		}
+	}
+}

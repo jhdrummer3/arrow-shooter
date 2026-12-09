@@ -1,0 +1,226 @@
+// 2D/HRTF spatial audio manager and speech feedback for Arrow Shooter.
+
+#include "sound_pool.nvgt"
+#include "speech.nvgt"
+
+string bug_sound_file(int bug_type) {
+	if (bug_type == BUG_BEETLE) return "sounds/bug_beetle.wav";
+	if (bug_type == BUG_FLY) return "sounds/bug_fly.wav";
+	if (bug_type == BUG_WASP) return "sounds/bug_wasp.wav";
+	if (bug_type == BUG_TANK) return "sounds/bug_tank.wav";
+	return "sounds/bug_boss.wav";
+}
+
+class AudioManager {
+	sound_pool pool;
+	sound ambience_sound;
+	float lock_timer;
+	float wall_speak_timer;
+	int last_step_dir;
+
+	AudioManager() {
+		pool.pan_step = 1.2;
+		pool.volume_step = 0.45;
+		pool.behind_pitch_decrease = 12.0;
+		pool.max_distance = 35;
+		pool.hrtf = true;
+		lock_timer = 0.0;
+		wall_speak_timer = 0.0;
+		last_step_dir = -1;
+	}
+
+	void apply_settings(GameSettings@ settings, bool play_ambience = false) {
+		sound_master_volume = float(settings.master_volume);
+		set_sound_global_hrtf(settings.hrtf);
+		pool.hrtf = settings.hrtf;
+		for (uint i = 0; i < pool.items.length(); i++) {
+			if (@pool.items[i].handle != null && pool.items[i].handle.active) {
+				pool.items[i].handle.set_hrtf(settings.hrtf);
+			}
+		}
+		if (play_ambience && settings.ambience) {
+			if (!ambience_sound.active) {
+				ambience_sound.load("sounds/ambience.wav");
+			}
+			if (ambience_sound.active) {
+				ambience_sound.set_volume(-18.0);
+				if (!ambience_sound.playing) ambience_sound.play_looped();
+			}
+		} else {
+			if (ambience_sound.playing) ambience_sound.pause();
+		}
+	}
+
+	void pause_world() {
+		pool.pause_all();
+		if (ambience_sound.playing) ambience_sound.pause();
+	}
+
+	void resume_world(GameSettings@ settings) {
+		pool.resume_all();
+		apply_settings(settings, true);
+	}
+
+	void stop_all(bool stop_ambience = true) {
+		pool.destroy_all();
+		if (stop_ambience && ambience_sound.active) {
+			ambience_sound.close();
+		}
+		lock_timer = 0.0;
+		wall_speak_timer = 0.0;
+		last_step_dir = -1;
+	}
+
+	void play_ui_sound(string path, float vol = 0.0) {
+		pool.play_stationary_extended(path, false, 0.0, 0.0, vol, 100.0);
+	}
+
+	void play_radar(GameWorld@ world) {
+		float bx = 0.0;
+		float by = 0.0;
+		string desc = world.describe_nearest_bug(bx, by);
+		pool.play_extended_2d("sounds/radar_ping.wav", world.player_x, world.player_y, bx, by, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 0.0, 100.0);
+		speak(desc, true);
+	}
+
+	void sync_world(GameWorld@ world, GameSettings@ settings, float dt) {
+		if (wall_speak_timer > 0.0) {
+			wall_speak_timer = as_clampf(wall_speak_timer - dt, 0.0, 5.0);
+		}
+
+		GameEvent@[] events = world.take_events();
+		for (uint i = 0; i < events.length(); i++) {
+			GameEvent@ evt = events[i];
+			if (evt.type == EVT_STEP) {
+				string sf = "sounds/step" + random(1, 3) + ".wav";
+				pool.play_stationary_extended(sf, false, 0.0, 0.0, -4.0, float(random(96, 104)));
+				if (settings.speak_direction && evt.int_val != last_step_dir) {
+					speak(dir_name(evt.int_val), true);
+				}
+				last_step_dir = evt.int_val;
+			} else if (evt.type == EVT_TURN) {
+				pool.play_extended_2d("sounds/turn.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, -3.0, 100.0);
+				if (settings.speak_direction) speak(evt.text, true);
+				last_step_dir = evt.int_val;
+			} else if (evt.type == EVT_WALL) {
+				pool.play_extended_2d("sounds/wall.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 0.0, 100.0);
+				if (wall_speak_timer <= 0.0) {
+					speak("Fence", true);
+					wall_speak_timer = 0.85;
+				}
+			} else if (evt.type == EVT_SHOOT) {
+				pool.play_extended_2d("sounds/bow_shoot.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 0.0, float(random(96, 104)));
+			} else if (evt.type == EVT_ARROW_WALL) {
+				pool.play_extended_2d("sounds/arrow_wall.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, -3.0, 100.0);
+			} else if (evt.type == EVT_BUG_SPAWN) {
+				pool.play_extended_2d("sounds/bug_spawn.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, -2.0, 100.0);
+			} else if (evt.type == EVT_BUG_HIT) {
+				pool.play_extended_2d("sounds/bug_hit.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 0.0, 100.0);
+			} else if (evt.type == EVT_BUG_KILL) {
+				string sp = "sounds/bug_splat" + random(1, 2) + ".wav";
+				pool.play_extended_2d(sp, world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 0.0, float(random(95, 106)));
+			} else if (evt.type == EVT_BOSS_KILL) {
+				pool.play_stationary_extended("sounds/boss_defeat.wav", false, 0.0, 0.0, 0.0, 100.0);
+				speak(evt.text, true);
+			} else if (evt.type == EVT_PLAYER_HURT) {
+				pool.play_stationary_extended("sounds/player_hurt.wav", false, 0.0, 0.0, 0.0, 100.0);
+				if (!world.game_over) speak(evt.text, true);
+			} else if (evt.type == EVT_PICKUP_SPAWN) {
+				pool.play_extended_2d("sounds/target_lock.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, -2.0, 120.0);
+			} else if (evt.type == EVT_PICKUP_GET) {
+				string ps = (evt.int_val == PICKUP_HEALTH) ? "sounds/player_heal.wav" : "sounds/pickup_get.wav";
+				pool.play_stationary_extended(ps, false, 0.0, 0.0, 0.0, 100.0);
+				speak(evt.text, false);
+			} else if (evt.type == EVT_WAVE_START) {
+				pool.play_stationary_extended("sounds/wave_start.wav", false, 0.0, 0.0, -2.0, 100.0);
+				speak(evt.text, true);
+			} else if (evt.type == EVT_WAVE_CLEAR) {
+				pool.play_stationary_extended("sounds/wave_clear.wav", false, 0.0, 0.0, -1.0, 100.0);
+				speak(evt.text, true);
+			}
+		}
+
+		// Sync looping bug sounds
+		for (uint i = 0; i < world.bugs.length(); i++) {
+			Bug@ b = world.bugs[i];
+			if (b.alive && b.sound_slot < 0) {
+				b.sound_slot = pool.play_extended_2d(
+					bug_sound_file(b.type),
+					world.player_x, world.player_y,
+					b.x, b.y,
+					0.0, 0, 0, 0, 0, true, 0.0, 0.0, -3.0, 100.0
+				);
+			} else if (!b.alive && b.sound_slot >= 0) {
+				pool.destroy_sound(b.sound_slot);
+				b.sound_slot = -1;
+			} else if (b.alive && b.sound_slot >= 0) {
+				if (pool.verify_slot(b.sound_slot)) {
+					pool.items[b.sound_slot].x = b.x;
+					pool.items[b.sound_slot].y = b.y;
+				}
+			}
+		}
+
+		// Sync looping arrow whooshes
+		for (uint i = 0; i < world.arrows.length(); i++) {
+			ArrowProjectile@ a = world.arrows[i];
+			if (a.alive && a.sound_slot < 0) {
+				a.sound_slot = pool.play_extended_2d(
+					"sounds/arrow_fly.wav",
+					world.player_x, world.player_y,
+					a.x, a.y,
+					0.0, 0, 0, 0, 0, true, 0.0, 0.0, -5.0, a.piercing ? 115.0 : 100.0
+				);
+			} else if (!a.alive && a.sound_slot >= 0) {
+				pool.destroy_sound(a.sound_slot);
+				a.sound_slot = -1;
+			} else if (a.alive && a.sound_slot >= 0) {
+				if (pool.verify_slot(a.sound_slot)) {
+					pool.items[a.sound_slot].x = a.x;
+					pool.items[a.sound_slot].y = a.y;
+				}
+			}
+		}
+
+		// Sync looping pickup sparkles
+		for (uint i = 0; i < world.pickups.length(); i++) {
+			Pickup@ p = world.pickups[i];
+			if (p.alive && p.sound_slot < 0) {
+				p.sound_slot = pool.play_extended_2d(
+					"sounds/pickup_loop.wav",
+					world.player_x, world.player_y,
+					p.x, p.y,
+					0.0, 0, 0, 0, 0, true, 0.0, 0.0, -4.0, 100.0
+				);
+			} else if (!p.alive && p.sound_slot >= 0) {
+				pool.destroy_sound(p.sound_slot);
+				p.sound_slot = -1;
+			} else if (p.alive && p.sound_slot >= 0) {
+				if (pool.verify_slot(p.sound_slot)) {
+					pool.items[p.sound_slot].x = p.x;
+					pool.items[p.sound_slot].y = p.y;
+				}
+			}
+		}
+
+		pool.update_listener_2d(world.player_x, world.player_y, 0.0);
+		world.prune_dead();
+
+		// Periodic target-lock tick when a bug is aligned in facing direction
+		if (settings.target_lock && !world.game_over) {
+			lock_timer += dt;
+			if (lock_timer >= 0.35) {
+				float dist = world.get_aligned_bug_distance();
+				if (dist >= 0.0) {
+					lock_timer = 0.0;
+					float pitch = 100.0 + (20.0 - as_clampf(dist, 0.0, 20.0)) * 2.0;
+					float tx = world.player_x + dir_dx(world.player_dir) * 2.0;
+					float ty = world.player_y + dir_dy(world.player_dir) * 2.0;
+					pool.play_extended_2d("sounds/target_lock.wav", world.player_x, world.player_y, tx, ty, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, -6.0, pitch);
+				} else {
+					lock_timer = 0.25; // respond quickly once aligned
+				}
+			}
+		}
+	}
+}

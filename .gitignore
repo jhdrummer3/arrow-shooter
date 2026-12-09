@@ -1,0 +1,15 @@
+# Compiled binaries, bundles, and local temporary outputs
+*.exe
+*.zip
+*.bin
+ArrowShooter/
+arrow_shooter/
+arrow_shooter
+dist/
+build/
+tmp/
+.nvgt_cache/
+__pycache__/
+*.pyc
+*.log
+/tests/test_game_logic

@@ -1,0 +1,282 @@
+// Arrow Shooter: Accessible 2D directional bug-shooting audio game for Windows.
+// Built with NVGT (NonVisual Gaming Toolkit).
+
+#pragma asset "sounds"
+#pragma document "README.txt"
+
+#include "src/game_logic.nvgt"
+#include "src/audio_manager.nvgt"
+#include "src/ui_menus.nvgt"
+
+void drain_keys() {
+	timer t;
+	while (t.elapsed < 300) {
+		if (!key_down(KEY_RETURN) && !key_down(KEY_NUMPAD_ENTER) && !key_down(KEY_ESCAPE) && !key_down(KEY_SPACE)) {
+			break;
+		}
+		wait(10);
+	}
+	// Consume any pending edge triggers before entering the action loop.
+	key_pressed(KEY_RETURN);
+	key_pressed(KEY_NUMPAD_ENTER);
+	key_pressed(KEY_ESCAPE);
+	key_pressed(KEY_SPACE);
+}
+
+void speak_health_status(GameWorld@ world) {
+	string msg = (world.difficulty == DIFF_PRACTICE)
+		? "Practice mode, infinite health"
+		: ("Health " + world.hp + " of " + world.max_hp);
+	if (world.rapid_timer > 0.0) {
+		msg += ", Rapid quiver " + as_round_int(world.rapid_timer) + " seconds";
+	}
+	if (world.piercing_timer > 0.0) {
+		msg += ", Piercing arrows " + as_round_int(world.piercing_timer) + " seconds";
+	}
+	speak(msg, true);
+}
+
+void speak_score_status(GameWorld@ world) {
+	string msg = "Score " + world.score + ", Wave " + world.wave;
+	if (world.difficulty != DIFF_PRACTICE) {
+		msg += ", " + world.total_bugs_left_in_wave() + " bugs left";
+	}
+	if (world.combo > 1) {
+		msg += ", Combo " + world.combo;
+	}
+	speak(msg, true);
+}
+
+string handle_pause_overlay(GameWorld@ world, GameSettings@ settings, HighScores@ scores, AudioManager@ audio) {
+	audio.pause_world();
+	while (true) {
+		string choice = show_pause_menu(world);
+		if (choice == "resume") {
+			drain_keys();
+			audio.resume_world(settings);
+			speak("Resumed", true);
+			return "resume";
+		} else if (choice == "learn_sounds") {
+			show_learn_sounds_menu();
+		} else if (choice == "how_to_play") {
+			show_how_to_play_menu();
+		} else if (choice == "settings") {
+			show_settings_menu(settings, audio, false);
+		} else if (choice == "restart") {
+			audio.stop_all(true);
+			return "restart";
+		} else if (choice == "quit_menu") {
+			audio.stop_all(true);
+			return "main_menu";
+		}
+	}
+	return "resume";
+}
+
+string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, AudioManager@ audio) {
+	GameWorld world;
+	world.reset(difficulty);
+	audio.apply_settings(settings, true);
+	drain_keys();
+
+	timer frame_timer;
+	float step_repeat_timer = 0.0;
+
+	while (true) {
+		wait(5);
+		float dt = float(frame_timer.elapsed) / 1000.0;
+		frame_timer.restart();
+		if (dt > 0.05) dt = 0.05;
+
+		// Alt+F4 clean quit
+		if (key_pressed(KEY_F4) && (key_down(KEY_LALT) || key_down(KEY_RALT))) {
+			audio.stop_all(true);
+			settings.save();
+			scores.save();
+			exit();
+		}
+
+		// Pause menu
+		if (key_pressed(KEY_ESCAPE)) {
+			string res = handle_pause_overlay(world, settings, scores, audio);
+			if (res != "resume") return res;
+			frame_timer.restart();
+			continue;
+		}
+
+		// Quick pause toggle with P
+		if (key_pressed(KEY_P)) {
+			audio.pause_world();
+			speak("Paused. Press P to resume or Escape for menu.", true);
+			while (true) {
+				wait(10);
+				if (key_pressed(KEY_F4) && (key_down(KEY_LALT) || key_down(KEY_RALT))) {
+					audio.stop_all(true);
+					settings.save();
+					scores.save();
+					exit();
+				}
+				if (key_pressed(KEY_P)) {
+					drain_keys();
+					audio.resume_world(settings);
+					speak("Resumed", true);
+					break;
+				}
+				if (key_pressed(KEY_ESCAPE)) {
+					string res = handle_pause_overlay(world, settings, scores, audio);
+					if (res != "resume") return res;
+					break;
+				}
+			}
+			frame_timer.restart();
+			continue;
+		}
+
+		// Movement & directional aiming (Up, Down, Left, Right; Shift+Arrow turns in place)
+		bool shift_held = key_down(KEY_LSHIFT) || key_down(KEY_RSHIFT);
+		if (shift_held) {
+			if (key_pressed(KEY_UP)) world.turn_player(DIR_UP);
+			else if (key_pressed(KEY_DOWN)) world.turn_player(DIR_DOWN);
+			else if (key_pressed(KEY_LEFT)) world.turn_player(DIR_LEFT);
+			else if (key_pressed(KEY_RIGHT)) world.turn_player(DIR_RIGHT);
+			step_repeat_timer = 0.0;
+		} else {
+			int pressed_dir = -1;
+			if (key_pressed(KEY_UP)) pressed_dir = DIR_UP;
+			else if (key_pressed(KEY_DOWN)) pressed_dir = DIR_DOWN;
+			else if (key_pressed(KEY_LEFT)) pressed_dir = DIR_LEFT;
+			else if (key_pressed(KEY_RIGHT)) pressed_dir = DIR_RIGHT;
+
+			if (pressed_dir != -1) {
+				world.move_player(pressed_dir);
+				step_repeat_timer = 0.175;
+			} else {
+				int held_dir = -1;
+				if (key_down(KEY_UP)) held_dir = DIR_UP;
+				else if (key_down(KEY_DOWN)) held_dir = DIR_DOWN;
+				else if (key_down(KEY_LEFT)) held_dir = DIR_LEFT;
+				else if (key_down(KEY_RIGHT)) held_dir = DIR_RIGHT;
+
+				if (held_dir != -1) {
+					step_repeat_timer -= dt;
+					if (step_repeat_timer <= 0.0) {
+						world.move_player(held_dir);
+						step_repeat_timer = 0.155;
+					}
+				} else {
+					step_repeat_timer = 0.0;
+				}
+			}
+		}
+
+		// Shoot arrow with Enter (press or hold for rapid fire)
+		if (key_pressed(KEY_RETURN) || key_pressed(KEY_NUMPAD_ENTER) || key_down(KEY_RETURN) || key_down(KEY_NUMPAD_ENTER)) {
+			world.shoot_arrow();
+		}
+
+		// Accessible helper & status keys
+		if (key_pressed(KEY_SPACE) || key_pressed(KEY_R)) {
+			audio.play_radar(world);
+		}
+		if (key_pressed(KEY_C)) {
+			speak("Position " + as_round_int(world.player_x) + ", " + as_round_int(world.player_y) + ", facing " + dir_name(world.player_dir), true);
+		}
+		if (key_pressed(KEY_H)) {
+			speak_health_status(world);
+		}
+		if (key_pressed(KEY_S)) {
+			speak_score_status(world);
+		}
+		if (key_pressed(KEY_T)) {
+			settings.target_lock = !settings.target_lock;
+			settings.save();
+			speak("Target alignment tick " + (settings.target_lock ? "on" : "off"), true);
+		}
+		if (key_pressed(KEY_TAB)) {
+			settings.hrtf = !settings.hrtf;
+			audio.apply_settings(settings, true);
+			settings.save();
+			speak("3D HRTF audio " + (settings.hrtf ? "on" : "off"), true);
+		}
+		if (key_pressed(KEY_MINUS) || key_pressed(KEY_PAGEDOWN)) {
+			settings.master_volume = as_clampi(settings.master_volume - 3, -30, 0);
+			audio.apply_settings(settings, true);
+			settings.save();
+			speak("Volume " + format_volume_label(settings.master_volume), true);
+		}
+		if (key_pressed(KEY_EQUALS) || key_pressed(KEY_PAGEUP)) {
+			settings.master_volume = as_clampi(settings.master_volume + 3, -30, 0);
+			audio.apply_settings(settings, true);
+			settings.save();
+			speak("Volume " + format_volume_label(settings.master_volume), true);
+		}
+
+		world.update(dt);
+		audio.sync_world(world, settings, dt);
+
+		if (world.game_over) {
+			audio.stop_all(true);
+			bool is_new = scores.record(difficulty, world.score, world.wave);
+			audio.play_ui_sound(is_new ? "sounds/new_highscore.wav" : "sounds/game_over.wav", 0.0);
+			wait(550);
+			while (true) {
+				string go_choice = show_game_over_menu(world, is_new);
+				if (go_choice == "high_scores") {
+					show_high_scores_menu(scores);
+					continue;
+				}
+				return go_choice;
+			}
+		}
+	}
+	return "main_menu";
+}
+
+void main() {
+	show_window("Arrow Shooter");
+
+	GameSettings settings;
+	settings.load();
+	HighScores scores;
+	scores.load();
+	AudioManager audio;
+	audio.apply_settings(settings, false);
+
+	speak("Welcome to Arrow Shooter!", true);
+
+	while (true) {
+		string choice = show_main_menu();
+		int diff = -1;
+		if (choice == "play_normal") diff = DIFF_NORMAL;
+		else if (choice == "play_easy") diff = DIFF_EASY;
+		else if (choice == "play_hard") diff = DIFF_HARD;
+		else if (choice == "play_practice") diff = DIFF_PRACTICE;
+		else if (choice == "learn_sounds") show_learn_sounds_menu();
+		else if (choice == "how_to_play") show_how_to_play_menu();
+		else if (choice == "high_scores") show_high_scores_menu(scores);
+		else if (choice == "settings") show_settings_menu(settings, audio, false);
+		else if (choice == "exit") break;
+
+		while (diff != -1) {
+			string outcome = run_game(diff, settings, scores, audio);
+			if (outcome == "play_again" || outcome == "restart") {
+				continue;
+			} else if (outcome == "exit") {
+				settings.save();
+				scores.save();
+				audio.stop_all(true);
+				speak("Goodbye!", true);
+				wait(300);
+				exit();
+			} else {
+				break;
+			}
+		}
+	}
+
+	settings.save();
+	scores.save();
+	audio.stop_all(true);
+	speak("Goodbye!", true);
+	wait(250);
+}
