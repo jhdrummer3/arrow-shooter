@@ -12,7 +12,7 @@ bool g_touch_ready = false;
 // The gestures, in plain words. "How to Play" and "Touch gestures" read these.
 string[] touch_gesture_help = {
 	"Swipe up, down, left or right with one finger: walk and aim that way. In menus, swipe up and down to move through the choices.",
-	"Double tap with one finger: shoot an arrow. In menus, double tap to choose.",
+	"Double tap with one finger: shoot three arrows. In menus, double tap to choose.",
 	"Swipe with two fingers: turn in place to face that way, without stepping.",
 	"Tap and hold with one finger: radar ping, says where the nearest bug is.",
 	"Tap once with two fingers: score, wave and bugs left.",

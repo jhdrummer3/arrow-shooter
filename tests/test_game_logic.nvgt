@@ -167,6 +167,33 @@ void test_piercing_arrow() {
 	assert_eq_int(w.bugs_killed, 2, "Both wasps killed with 1 piercing shot");
 }
 
+void test_triple_shot_and_held_fire() {
+	GameWorld w;
+	w.reset(DIFF_NORMAL);
+	w.bugs_remaining_to_spawn = 0;
+	w.turn_player(DIR_UP);
+	uint before = w.arrows.length();
+	assert_true(w.shoot_arrow(), "Triple shot fires");
+	assert_eq_int(int(w.arrows.length() - before), 3, "One shot makes three arrows");
+	assert_near(w.fire_cooldown_timer, 0.24, 0.01, "Tapping Enter keeps normal reload");
+	w.fire_cooldown_timer = 0.0;
+	w.shoot_arrow(true);
+	assert_near(w.fire_cooldown_timer, 0.12, 0.01, "Holding Enter reloads twice as fast");
+	w.rapid_timer = 5.0;
+	w.fire_cooldown_timer = 0.0;
+	w.shoot_arrow(true);
+	assert_near(w.fire_cooldown_timer, 0.05, 0.01, "Holding Enter with Rapid Quiver is twice as fast too");
+
+	// A side arrow beside the fence is skipped, not wasted.
+	GameWorld e;
+	e.reset(DIFF_NORMAL);
+	e.bugs_remaining_to_spawn = 0;
+	e.player_x = 0.0;
+	e.turn_player(DIR_UP);
+	e.shoot_arrow();
+	assert_eq_int(int(e.arrows.length()), 2, "Only two arrows fit beside the left fence");
+}
+
 void test_target_alignment() {
 	GameWorld w;
 	w.reset(DIFF_NORMAL);
@@ -285,6 +312,7 @@ void main() {
 	test_shoot_all_four_directions();
 	test_arrow_hits_and_combo();
 	test_piercing_arrow();
+	test_triple_shot_and_held_fire();
 	test_target_alignment();
 	test_bug_bite_invuln_and_practice();
 	test_powerups();

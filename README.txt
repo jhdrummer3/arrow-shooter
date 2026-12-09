@@ -7,15 +7,15 @@ HOW TO PLAY
 -----------
 Bugs are invading the 21x21 garden! Listen closely with headphones or stereo
 speakers to hear where each bug is buzzing, skittering, or crawling around you.
-Use your arrow keys to walk and aim, then press Enter to shoot an arrow!
+Use your arrow keys to walk and aim, then press Enter to shoot three arrows!
 
 CONTROLS
 --------
 - Up / Down / Left / Right Arrow: Move one step in that direction and aim your bow.
   Hold an arrow key to keep walking smoothly.
 - Shift + Arrow Key: Turn in place to aim without taking a step.
-- Enter (Return or Numpad Enter): Shoot an arrow in the direction you are facing.
-  Hold Enter to fire continuously when Rapid Quiver is active.
+- Enter (Return or Numpad Enter): Shoot three arrows side by side in the
+  direction you are facing. Hold Enter down to keep shooting twice as fast.
 - Space or R: Radar ping. Plays a sonar ping at the nearest bug and speaks its distance.
 - C: Speak your current coordinates and facing direction.
 - H: Speak your current health and active power-up timers.
@@ -45,7 +45,7 @@ TOUCH SCREEN AND ANDROID
 ------------------------
 - Swipe up, down, left or right with one finger: walk and aim that way.
   In menus, swipe up and down to move through the choices.
-- Double tap with one finger: shoot an arrow. In menus, double tap to choose.
+- Double tap with one finger: shoot three arrows. In menus, double tap to choose.
 - Swipe with two fingers: turn in place to face that way.
 - Tap and hold with one finger: radar ping.
 - Tap once with two fingers: score, wave and bugs left.

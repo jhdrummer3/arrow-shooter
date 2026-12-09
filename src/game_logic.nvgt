@@ -484,23 +484,39 @@ class GameWorld {
 		emit(EVT_TURN, player_x + dir_dx(dir) * 1.5, player_y + dir_dy(dir) * 1.5, dir, dir_name(dir));
 	}
 
-	bool shoot_arrow() {
+	// Shoots three arrows side by side: one straight ahead and one on each side,
+	// so each shot covers a wider path. When Enter is held down (held is true),
+	// the bow reloads twice as fast.
+	bool shoot_arrow(bool held = false) {
 		if (game_over) return false;
 		if (fire_cooldown_timer > 0.0) return false;
-		ArrowProjectile a;
-		a.id = next_entity_id++;
-		a.dir = player_dir;
-		a.piercing = (piercing_timer > 0.0);
-		a.damage = a.piercing ? 2 : 1;
-		a.x = player_x + dir_dx(player_dir) * 0.35;
-		a.y = player_y + dir_dy(player_dir) * 0.35;
-		a.speed = 30.0;
-		a.alive = true;
-		arrows.insert_last(a);
+		// Sideways direction, square to the way the player is facing.
+		float side_x = dir_dy(player_dir);
+		float side_y = dir_dx(player_dir);
+		float[] offsets = {0.0, -1.5, 1.5};
+		int first_id = -1;
+		for (uint i = 0; i < offsets.length(); i++) {
+			float start_x = player_x + dir_dx(player_dir) * 0.35 + side_x * offsets[i];
+			float start_y = player_y + dir_dy(player_dir) * 0.35 + side_y * offsets[i];
+			// Next to the fence there is no room for a side arrow, so skip it.
+			if (start_x < ARENA_MIN || start_x > ARENA_MAX || start_y < ARENA_MIN || start_y > ARENA_MAX) continue;
+			ArrowProjectile a;
+			a.id = next_entity_id++;
+			a.dir = player_dir;
+			a.piercing = (piercing_timer > 0.0);
+			a.damage = a.piercing ? 2 : 1;
+			a.x = start_x;
+			a.y = start_y;
+			a.speed = 30.0;
+			a.alive = true;
+			arrows.insert_last(a);
+			arrows_fired++;
+			if (first_id < 0) first_id = a.id;
+		}
 
-		arrows_fired++;
 		fire_cooldown_timer = (rapid_timer > 0.0) ? 0.10 : 0.24;
-		emit(EVT_SHOOT, player_x + dir_dx(player_dir) * 0.5, player_y + dir_dy(player_dir) * 0.5, a.id);
+		if (held) fire_cooldown_timer *= 0.5;
+		emit(EVT_SHOOT, player_x + dir_dx(player_dir) * 0.5, player_y + dir_dy(player_dir) * 0.5, first_id);
 		return true;
 	}
 

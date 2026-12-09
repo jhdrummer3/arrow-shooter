@@ -156,7 +156,7 @@ void show_how_to_play_menu() {
 	m.add_item("Goal: Survive waves of garden bugs by listening for their direction and shooting arrows.");
 	m.add_item("Up, Down, Left, and Right arrows: Walk in that direction and aim your bow there.");
 	m.add_item("Hold Shift plus an arrow key: Turn to face that direction without taking a step.");
-	m.add_item("Enter: Shoot an arrow straight in the direction you are facing.");
+	m.add_item("Enter: Shoot three arrows side by side in the direction you are facing. Hold Enter down to shoot twice as fast.");
 	m.add_item("Target tick: A soft tick tells you a bug is lined up in front of your bow.");
 	m.add_item("Space or R: Radar ping. Plays a ping at the nearest bug and speaks where it is.");
 	m.add_item("C: Speak your current coordinates and facing direction.");

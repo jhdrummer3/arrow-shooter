@@ -173,9 +173,11 @@ string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, Audi
 			}
 		}
 
-		// Shoot arrow with Enter (press or hold for rapid fire)
-		if (key_pressed(KEY_RETURN) || key_pressed(KEY_NUMPAD_ENTER) || key_down(KEY_RETURN) || key_down(KEY_NUMPAD_ENTER)) {
-			world.shoot_arrow();
+		// Shoot three arrows with Enter. Holding Enter down shoots twice as fast.
+		if (key_pressed(KEY_RETURN) || key_pressed(KEY_NUMPAD_ENTER)) {
+			world.shoot_arrow(false);
+		} else if (key_down(KEY_RETURN) || key_down(KEY_NUMPAD_ENTER)) {
+			world.shoot_arrow(true);
 		}
 
 		// Accessible helper & status keys
