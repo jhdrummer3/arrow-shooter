@@ -19,7 +19,7 @@ in stdenv.mkDerivation {
   inherit version;
   src = if bundle != null then bundle else fetchurl {
     url = "https://github.com/sona-groop/arrow-shooter/releases/download/v${version}/ArrowShooter-Linux.tar.gz";
-    hash = "sha256-xMn8hyCvoNDZHaQFt0ml++lBn+x5KfJ4UJW/VP6quKw=";
+    hash = "sha256-g78Slu3huKAZCgZglibmnIeZEb/yW6E8z5iCKJUPilQ=";
   };
   sourceRoot = ".";
   nativeBuildInputs = [ makeWrapper ];
