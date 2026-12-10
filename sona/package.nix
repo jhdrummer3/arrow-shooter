@@ -10,7 +10,7 @@
 , libpulseaudio, alsa-lib, pipewire, speechd-minimal, udev, libdecor }:
 
 let
-  version = "1.2.0";
+  version = "1.3.0";
   libs = [ dbus.lib libarchive.lib libx11 libxext libxcursor libxi libxrandr
     libxfixes libxscrnsaver libxrender libxinerama libxkbcommon wayland libGL
     libpulseaudio alsa-lib pipewire speechd-minimal udev.out libdecor ];
@@ -19,7 +19,7 @@ in stdenv.mkDerivation {
   inherit version;
   src = if bundle != null then bundle else fetchurl {
     url = "https://github.com/sona-groop/arrow-shooter/releases/download/v${version}/ArrowShooter-Linux.tar.gz";
-    hash = "sha256-efoxhh0yHpmlX6ibEvlkHoiT62sGgdHEhtU/GzCFb38=";
+    hash = "sha256-50qJYdAAhtvbjj/fM876fJwxJWK8jGZIEjpGh8RGwnk=";
   };
   sourceRoot = ".";
   nativeBuildInputs = [ makeWrapper ];
@@ -40,7 +40,7 @@ in stdenv.mkDerivation {
   meta = {
     description = "Accessible bug-shooting audio game you play by ear";
     homepage = "https://github.com/sona-groop/arrow-shooter";
-    license = lib.licenses.gpl3Plus;
+    license = lib.licenses.agpl3Plus;
     platforms = [ "x86_64-linux" ];
     mainProgram = "arrow-shooter";
   };

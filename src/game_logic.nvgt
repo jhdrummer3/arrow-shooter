@@ -103,6 +103,37 @@ string difficulty_name(int diff) {
 	return "Normal";
 }
 
+// Says where something is from the player, in steps: "3 steps right, 1 step up".
+string describe_offset(float fdx, float fdy) {
+	int dx = as_round_int(fdx);
+	int dy = as_round_int(fdy);
+	string[] parts;
+	if (dx > 0) parts.insert_last(dx + (dx == 1 ? " step right" : " steps right"));
+	else if (dx < 0) parts.insert_last((-dx) + (dx == -1 ? " step left" : " steps left"));
+	if (dy > 0) parts.insert_last(dy + (dy == 1 ? " step up" : " steps up"));
+	else if (dy < 0) parts.insert_last((-dy) + (dy == -1 ? " step down" : " steps down"));
+	if (parts.length() == 0) return "right next to you";
+	return join(parts, ", ");
+}
+
+// Speech on phones: SPEECH_AUTO uses TalkBack while it is on and the phone's
+// own voice while it is off or paused. The other two always use one of them.
+const int SPEECH_AUTO = 0;
+const int SPEECH_TALKBACK = 1;
+const int SPEECH_VOICE = 2;
+
+bool speech_uses_talkback(int mode, bool talkback_running) {
+	if (mode == SPEECH_TALKBACK) return true;
+	if (mode == SPEECH_VOICE) return false;
+	return talkback_running;
+}
+
+string speech_mode_name(int mode) {
+	if (mode == SPEECH_TALKBACK) return "Always TalkBack";
+	if (mode == SPEECH_VOICE) return "Always the phone's own voice";
+	return "Automatic, TalkBack when it is on";
+}
+
 class Bug {
 	int id;
 	int type;
@@ -953,25 +984,38 @@ class GameWorld {
 		}
 		bx = b.x;
 		by = b.y;
-		int dx = as_round_int(b.x - player_x);
-		int dy = as_round_int(b.y - player_y);
-		string[] parts;
-		if (dx > 0) parts.insert_last(dx + (dx == 1 ? " step right" : " steps right"));
-		else if (dx < 0) {
-			int adx = -dx;
-			parts.insert_last(adx + (adx == 1 ? " step left" : " steps left"));
+		return bug_type_name(b.type) + ", " + describe_offset(b.x - player_x, b.y - player_y);
+	}
+
+	// What the radar says: the nearest bug, then how many bugs are left.
+	string radar_report(float &out bx, float &out by) {
+		string desc = describe_nearest_bug(bx, by);
+		int alive = count_alive_bugs();
+		if (alive > 1) desc += ". " + alive + " bugs in the garden";
+		return desc;
+	}
+
+	Pickup@ get_nearest_pickup() {
+		Pickup@ best = null;
+		float best_d2 = 999999.0;
+		for (uint i = 0; i < pickups.length(); i++) {
+			Pickup@ p = pickups[i];
+			if (!p.alive) continue;
+			float dx = p.x - player_x;
+			float dy = p.y - player_y;
+			float d2 = dx * dx + dy * dy;
+			if (d2 < best_d2) {
+				best_d2 = d2;
+				@best = p;
+			}
 		}
-		if (dy > 0) parts.insert_last(dy + (dy == 1 ? " step up" : " steps up"));
-		else if (dy < 0) {
-			int ady = -dy;
-			parts.insert_last(ady + (ady == 1 ? " step down" : " steps down"));
-		}
-		if (parts.length() == 0) {
-			return bug_type_name(b.type) + ", right next to you";
-		}
-		string pos_desc = parts[0];
-		if (parts.length() > 1) pos_desc += ", " + parts[1];
-		return bug_type_name(b.type) + ", " + pos_desc;
+		return best;
+	}
+
+	string describe_nearest_pickup() {
+		Pickup@ p = get_nearest_pickup();
+		if (@p == null) return "No power-ups in the garden";
+		return pickup_type_name(p.type) + ", " + describe_offset(p.x - player_x, p.y - player_y) + ", " + as_round_int(p.life_timer) + " seconds left";
 	}
 
 	void prune_dead() {

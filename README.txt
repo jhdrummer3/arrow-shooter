@@ -1,4 +1,4 @@
-Arrow Shooter v1.2.0
+Arrow Shooter v1.3.0
 Accessible Directional Bug-Shooting Audio Game
 for Windows (NVDA), Linux and Sona (Linda), and Android (TalkBack)
 Built with NVGT (NonVisual Gaming Toolkit)
@@ -16,9 +16,11 @@ CONTROLS
 - Shift + Arrow Key: Turn in place to aim without taking a step.
 - Enter (Return or Numpad Enter): Shoot three arrows side by side in the
   direction you are facing. Hold Enter down to keep shooting twice as fast.
-- Space or R: Radar ping. Plays a sonar ping at the nearest bug and speaks its distance.
+- Space or R: Radar ping. Plays a sonar ping at the nearest bug, speaks where
+  it is, and how many bugs are in the garden.
 - C: Speak your current coordinates and facing direction.
 - H: Speak your current health and active power-up timers.
+- Q: Speak where the nearest power-up is and how long it stays.
 - S: Speak your score, wave number, combo, and remaining bugs.
 - T: Toggle the target alignment tick sound on or off.
 - Tab: Toggle 3D HRTF headphone spatial audio on or off.
@@ -36,7 +38,9 @@ BUGS
 
 POWER-UPS
 ---------
-Defeated bugs sometimes drop sparkling power-ups:
+Defeated bugs sometimes drop sparkling power-ups. When one appears, the game
+says what it is and where, for example "Rapid Quiver appeared, 3 steps right".
+Walk onto it within 18 seconds to pick it up. Press Q to hear where it is.
 - Health Potion: Restores 2 health points.
 - Rapid Quiver: Double firing speed for 12 seconds.
 - Piercing Arrows: Double damage and arrows pass through multiple bugs for 12 seconds.
@@ -52,11 +56,22 @@ TOUCH SCREEN AND ANDROID
 - Double tap with two fingers: health and power-ups.
 - Tap once with three fingers: your position and which way you face.
 - Swipe down with three fingers, or the Back button: pause, or go back in a menu.
-- Double tap with three fingers, or F12: switch speech between TalkBack and
-  the phone's own voice. The game remembers your choice.
-With TalkBack on, if TalkBack catches a gesture instead of the game, start the
-gesture with a double tap and hold, or pause TalkBack while you play.
-TalkBack still reads everything the game says.
+- Tap and hold with two fingers: where the nearest power-up is.
+- Double tap with three fingers, or F12: choose where speech goes: automatic,
+  always TalkBack, or always the phone's own voice. Also in Settings, under
+  Phone Speech. The game remembers your choice.
+
+PLAYING WITH TALKBACK
+---------------------
+- Speech is automatic: while TalkBack is on, the game speaks through TalkBack.
+  While TalkBack is off or paused, it uses the phone's own voice. The game
+  checks every 2 seconds and tells you when speech moves.
+- With TalkBack on, double tap and hold, then swipe without lifting your
+  finger. The game gets that swipe.
+- For quicker play, pause TalkBack with its shortcut while you play. Speech
+  moves to the phone's own voice by itself. Turn TalkBack back on afterwards,
+  and speech goes back to TalkBack.
+- The Back button always pauses the game, or goes back in a menu.
 
 SCREEN READERS AND SPEECH
 -------------------------
@@ -64,8 +79,8 @@ SCREEN READERS AND SPEECH
   uses Windows voices (SAPI) if no screen reader is running.
 - Sona and Linux: the game speaks through Linda (or Orca), and uses
   speech-dispatcher if no screen reader is running.
-- Android: the game speaks through TalkBack. If you do not use TalkBack,
-  double tap with three fingers to switch to the phone's own voice.
+- Android: the game speaks through TalkBack while it is on, and through the
+  phone's own voice otherwise. See PLAYING WITH TALKBACK.
 You can preview every sound in the "Learn Game Sounds" menu before playing.
 
 INSTALLING
