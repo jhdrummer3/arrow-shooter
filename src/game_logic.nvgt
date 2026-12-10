@@ -22,6 +22,9 @@ const int BUG_BOSS = 4;
 const int PICKUP_HEALTH = 0;
 const int PICKUP_RAPID = 1;
 const int PICKUP_PIERCING = 2;
+const int PICKUP_MEGA_HEALTH = 3;
+const int PICKUP_BOMB = 4;
+const int PICKUP_BOOST = 5;
 
 const int EVT_STEP = 1;
 const int EVT_TURN = 2;
@@ -38,6 +41,9 @@ const int EVT_PICKUP_GET = 12;
 const int EVT_WAVE_START = 13;
 const int EVT_WAVE_CLEAR = 14;
 const int EVT_GAME_OVER = 15;
+const int EVT_BOMB_SHOOT = 16;
+const int EVT_BOMB_EXPLODE = 17;
+const int EVT_BOMB_EMPTY = 18;
 
 float as_clampf(float v, float lo, float hi) {
 	if (v < lo) return lo;
@@ -92,6 +98,9 @@ string pickup_type_name(int t) {
 	if (t == PICKUP_HEALTH) return "Health Potion";
 	if (t == PICKUP_RAPID) return "Rapid Quiver";
 	if (t == PICKUP_PIERCING) return "Piercing Arrows";
+	if (t == PICKUP_MEGA_HEALTH) return "Medkit";
+	if (t == PICKUP_BOMB) return "Arrow Bomb Crate";
+	if (t == PICKUP_BOOST) return "Power Boost";
 	return "Power-up";
 }
 
@@ -175,18 +184,24 @@ class ArrowProjectile {
 	float y;
 	float speed;
 	bool piercing;
+	bool is_bomb;
+	float blast_radius;
+	bool has_fly_sound;
 	bool alive;
 	int[] hit_ids;
 
 	ArrowProjectile() {
 		id = 0;
 		dir = DIR_UP;
-		damage = 1;
+		damage = 2;
 		sound_slot = -1;
 		x = 0.0;
 		y = 0.0;
-		speed = 30.0;
+		speed = 60.0;
 		piercing = false;
+		is_bomb = false;
+		blast_radius = 4.5;
+		has_fly_sound = true;
 		alive = true;
 	}
 
@@ -210,7 +225,7 @@ class Pickup {
 		sound_slot = -1;
 		x = 0.0;
 		y = 0.0;
-		life_timer = 18.0;
+		life_timer = 25.0;
 		alive = true;
 	}
 }
@@ -373,15 +388,21 @@ class GameWorld {
 	int bugs_killed;
 	int arrows_fired;
 	int arrows_hit;
+	int bombs_fired;
+	int arrow_bombs;
+	int max_arrow_bombs;
 	bool game_over;
 
 	float invuln_timer;
 	float fire_cooldown_timer;
+	float bomb_cooldown_timer;
 	float rapid_timer;
 	float piercing_timer;
+	float boost_timer;
 
 	int bugs_remaining_to_spawn;
 	float spawn_timer;
+	float item_spawn_timer;
 	float wave_pause_timer;
 	bool wave_active;
 	bool boss_pending;
@@ -418,15 +439,21 @@ class GameWorld {
 		bugs_killed = 0;
 		arrows_fired = 0;
 		arrows_hit = 0;
+		bombs_fired = 0;
+		arrow_bombs = (diff == DIFF_PRACTICE) ? 99 : 3;
+		max_arrow_bombs = (diff == DIFF_PRACTICE) ? 99 : 9;
 		game_over = false;
 
 		invuln_timer = 0.0;
 		fire_cooldown_timer = 0.0;
+		bomb_cooldown_timer = 0.0;
 		rapid_timer = 0.0;
 		piercing_timer = 0.0;
+		boost_timer = 0.0;
 
 		bugs_remaining_to_spawn = 0;
 		spawn_timer = 0.0;
+		item_spawn_timer = 5.0;
 		wave_pause_timer = 0.0;
 		wave_active = false;
 		boss_pending = false;
@@ -449,8 +476,13 @@ class GameWorld {
 	}
 
 	float score_multiplier() {
-		if (difficulty == DIFF_HARD) return 1.5;
-		return 1.0;
+		float base = (difficulty == DIFF_HARD) ? 1.5 : 1.0;
+		return (boost_timer > 0.0) ? (base * 2.0) : base;
+	}
+
+	float player_step_delay(bool held) {
+		if (boost_timer > 0.0) return held ? 0.100 : 0.115;
+		return held ? 0.155 : 0.175;
 	}
 
 	void emit(int t, float x, float y, int val = 0, string msg = "") {
@@ -479,6 +511,7 @@ class GameWorld {
 		wave++;
 		wave_active = true;
 		wave_pause_timer = 0.0;
+		item_spawn_timer = 5.0;
 		if (difficulty == DIFF_PRACTICE) {
 			bugs_remaining_to_spawn = 1;
 			boss_pending = false;
@@ -515,9 +548,9 @@ class GameWorld {
 		emit(EVT_TURN, player_x + dir_dx(dir) * 1.5, player_y + dir_dy(dir) * 1.5, dir, dir_name(dir));
 	}
 
-	// Shoots three arrows side by side: one straight ahead and one on each side,
-	// so each shot covers a wider path. When Enter is held down (held is true),
-	// the bow reloads twice as fast.
+	// Shoots three high-speed, high-power arrows side by side at double-time
+	// cadence. Holding Enter shoots twice as fast again, and Power Boost
+	// doubles damage, speed, and score while speeding up reloads.
 	bool shoot_arrow(bool held = false) {
 		if (game_over) return false;
 		if (fire_cooldown_timer > 0.0) return false;
@@ -535,20 +568,90 @@ class GameWorld {
 			a.id = next_entity_id++;
 			a.dir = player_dir;
 			a.piercing = (piercing_timer > 0.0);
-			a.damage = a.piercing ? 2 : 1;
+			int base_dmg = a.piercing ? 3 : 2;
+			a.damage = (boost_timer > 0.0) ? (base_dmg * 2) : base_dmg;
 			a.x = start_x;
 			a.y = start_y;
-			a.speed = 30.0;
+			a.speed = (boost_timer > 0.0) ? 80.0 : 60.0;
+			a.is_bomb = false;
+			a.has_fly_sound = (first_id < 0);
 			a.alive = true;
 			arrows.insert_last(a);
 			arrows_fired++;
 			if (first_id < 0) first_id = a.id;
 		}
 
-		fire_cooldown_timer = (rapid_timer > 0.0) ? 0.10 : 0.24;
-		if (held) fire_cooldown_timer *= 0.5;
-		emit(EVT_SHOOT, player_x + dir_dx(player_dir) * 0.5, player_y + dir_dy(player_dir) * 0.5, first_id);
+		float cd = (rapid_timer > 0.0) ? (held ? 0.04 : 0.06) : (held ? 0.06 : 0.12);
+		if (boost_timer > 0.0) cd *= 0.75;
+		if (cd < 0.03) cd = 0.03;
+		fire_cooldown_timer = cd;
+		int overdrive = (rapid_timer > 0.0 || boost_timer > 0.0) ? 1 : 0;
+		emit(EVT_SHOOT, player_x + dir_dx(player_dir) * 0.5, player_y + dir_dy(player_dir) * 0.5, overdrive);
 		return true;
+	}
+
+	bool shoot_bomb() {
+		if (game_over) return false;
+		if (bomb_cooldown_timer > 0.0) return false;
+		if (difficulty != DIFF_PRACTICE && arrow_bombs <= 0) {
+			bomb_cooldown_timer = 0.35;
+			emit(EVT_BOMB_EMPTY, player_x, player_y, 0, "No arrow bombs left");
+			return false;
+		}
+		if (difficulty != DIFF_PRACTICE) {
+			arrow_bombs--;
+		}
+		ArrowProjectile a;
+		a.id = next_entity_id++;
+		a.dir = player_dir;
+		a.piercing = false;
+		a.is_bomb = true;
+		a.blast_radius = 4.5;
+		a.damage = (boost_timer > 0.0) ? 8 : 5;
+		a.x = player_x + dir_dx(player_dir) * 0.35;
+		a.y = player_y + dir_dy(player_dir) * 0.35;
+		a.speed = (boost_timer > 0.0) ? 64.0 : 48.0;
+		a.has_fly_sound = true;
+		a.alive = true;
+		arrows.insert_last(a);
+		arrows_fired++;
+		bombs_fired++;
+		bomb_cooldown_timer = (boost_timer > 0.0 || rapid_timer > 0.0) ? 0.22 : 0.35;
+		emit(EVT_BOMB_SHOOT, a.x, a.y, arrow_bombs);
+		return true;
+	}
+
+	void detonate_bomb(ArrowProjectile@ a) {
+		if (!a.alive) return;
+		a.alive = false;
+		float bx = as_clampf(a.x, ARENA_MIN, ARENA_MAX);
+		float by = as_clampf(a.y, ARENA_MIN, ARENA_MAX);
+		int killed = 0;
+		for (uint j = 0; j < bugs.length(); j++) {
+			Bug@ b = bugs[j];
+			if (!b.alive) continue;
+			float dx = b.x - bx;
+			float dy = b.y - by;
+			float dist = sqrt(dx * dx + dy * dy);
+			if (dist <= a.blast_radius) {
+				arrows_hit++;
+				b.hp -= a.damage;
+				if (b.hp <= 0) {
+					kill_bug(b);
+					killed++;
+				} else {
+					float kx = (dist > 0.001) ? (dx / dist) : dir_dx(a.dir);
+					float ky = (dist > 0.001) ? (dy / dist) : dir_dy(a.dir);
+					b.x = as_clampf(b.x + kx * 2.0, ARENA_MIN, ARENA_MAX);
+					b.y = as_clampf(b.y + ky * 2.0, ARENA_MIN, ARENA_MAX);
+					emit(EVT_BUG_HIT, b.x, b.y, b.id, bug_type_name(b.type) + " blasted, " + b.hp + " left");
+				}
+			}
+		}
+		string msg = "";
+		if (killed >= 2) msg = "Boom! " + killed + " bugs blasted";
+		else if (killed == 1) msg = "Boom!";
+		emit(EVT_BOMB_EXPLODE, bx, by, killed, msg);
 	}
 
 	Bug@ create_bug(int bug_type, float bx, float by) {
@@ -661,10 +764,55 @@ class GameWorld {
 		p.type = ptype;
 		p.x = as_clampf(px, ARENA_MIN, ARENA_MAX);
 		p.y = as_clampf(py, ARENA_MIN, ARENA_MAX);
-		p.life_timer = 18.0;
+		p.life_timer = 25.0;
 		p.alive = true;
 		pickups.insert_last(p);
 		emit(EVT_PICKUP_SPAWN, p.x, p.y, p.id, pickup_type_name(ptype));
+	}
+
+	int count_alive_pickups() {
+		int c = 0;
+		for (uint i = 0; i < pickups.length(); i++) {
+			if (pickups[i].alive) c++;
+		}
+		return c;
+	}
+
+	int pick_random_pickup_type() {
+		if (difficulty != DIFF_PRACTICE && hp <= max_hp / 2 && random(1, 100) <= 45) {
+			return (random(1, 100) <= 40) ? PICKUP_MEGA_HEALTH : PICKUP_HEALTH;
+		}
+		if (difficulty != DIFF_PRACTICE && arrow_bombs <= 1 && random(1, 100) <= 40) {
+			return PICKUP_BOMB;
+		}
+		int r = random(1, 100);
+		if (r <= 20) return PICKUP_HEALTH;
+		if (r <= 32) return PICKUP_MEGA_HEALTH;
+		if (r <= 50) return PICKUP_RAPID;
+		if (r <= 66) return PICKUP_PIERCING;
+		if (r <= 84) return PICKUP_BOMB;
+		return PICKUP_BOOST;
+	}
+
+	void spawn_arena_item() {
+		float ix = player_x;
+		float iy = player_y;
+		for (int attempt = 0; attempt < 15; attempt++) {
+			int dx = random(-8, 8);
+			int dy = random(-8, 8);
+			if (dx * dx + dy * dy < 9) continue;
+			float cx = as_clampf(player_x + float(dx), 1.0, 19.0);
+			float cy = as_clampf(player_y + float(dy), 1.0, 19.0);
+			if ((cx - player_x) * (cx - player_x) + (cy - player_y) * (cy - player_y) >= 4.0) {
+				ix = cx;
+				iy = cy;
+				break;
+			}
+		}
+		if (ix == player_x && iy == player_y) {
+			ix = (player_x < 10.0) ? as_clampf(player_x + 5.0, 1.0, 19.0) : as_clampf(player_x - 5.0, 1.0, 19.0);
+		}
+		spawn_pickup_at(pick_random_pickup_type(), ix, iy);
 	}
 
 	void collect_nearby_pickups() {
@@ -680,12 +828,31 @@ class GameWorld {
 						hp = as_clampi(hp + 2, 0, max_hp);
 					}
 					emit(EVT_PICKUP_GET, p.x, p.y, p.type, "Healed, " + hp + " health");
+				} else if (p.type == PICKUP_MEGA_HEALTH) {
+					if (difficulty != DIFF_PRACTICE && hp < max_hp) {
+						hp = as_clampi(hp + 4, 0, max_hp);
+						emit(EVT_PICKUP_GET, p.x, p.y, p.type, "Medkit! Healed to " + hp + " health");
+					} else {
+						score += 50;
+						emit(EVT_PICKUP_GET, p.x, p.y, p.type, "Medkit! Full health, plus 50 points");
+					}
 				} else if (p.type == PICKUP_RAPID) {
-					rapid_timer = 12.0;
-					emit(EVT_PICKUP_GET, p.x, p.y, p.type, "Rapid quiver for 12 seconds");
-				} else {
-					piercing_timer = 12.0;
-					emit(EVT_PICKUP_GET, p.x, p.y, p.type, "Piercing arrows for 12 seconds");
+					rapid_timer = 14.0;
+					emit(EVT_PICKUP_GET, p.x, p.y, p.type, "Rapid quiver for 14 seconds");
+				} else if (p.type == PICKUP_PIERCING) {
+					piercing_timer = 14.0;
+					emit(EVT_PICKUP_GET, p.x, p.y, p.type, "Piercing arrows for 14 seconds");
+				} else if (p.type == PICKUP_BOMB) {
+					if (difficulty != DIFF_PRACTICE && arrow_bombs < max_arrow_bombs) {
+						arrow_bombs = as_clampi(arrow_bombs + 2, 0, max_arrow_bombs);
+						emit(EVT_PICKUP_GET, p.x, p.y, p.type, "Arrow bombs, now " + arrow_bombs);
+					} else {
+						score += 50;
+						emit(EVT_PICKUP_GET, p.x, p.y, p.type, "Arrow bombs full, plus 50 points");
+					}
+				} else if (p.type == PICKUP_BOOST) {
+					boost_timer = 15.0;
+					emit(EVT_PICKUP_GET, p.x, p.y, p.type, "Power boost for 15 seconds! Double damage, speed, and score");
 				}
 			}
 		}
@@ -704,19 +871,18 @@ class GameWorld {
 
 		if (b.type == BUG_BOSS) {
 			emit(EVT_BOSS_KILL, b.x, b.y, b.id, "Swarm Queen defeated! Plus " + gained + " points");
-			int ptype = random(0, 2);
-			spawn_pickup_at(ptype, b.x, b.y);
+			spawn_pickup_at(PICKUP_BOMB, b.x, b.y);
+			spawn_pickup_at(pick_random_pickup_type(), as_clampf(b.x + 1.0, ARENA_MIN, ARENA_MAX), b.y);
 		} else {
 			emit(EVT_BUG_KILL, b.x, b.y, b.id, bug_type_name(b.type) + " down");
-			if (allow_random_drops && difficulty != DIFF_PRACTICE && random(1, 100) <= 22) {
-				int ptype = random(0, 2);
-				if (hp < max_hp && random(1, 100) <= 50) ptype = PICKUP_HEALTH;
-				spawn_pickup_at(ptype, b.x, b.y);
+			if (allow_random_drops && difficulty != DIFF_PRACTICE && random(1, 100) <= 35) {
+				spawn_pickup_at(pick_random_pickup_type(), b.x, b.y);
 			}
 		}
 	}
 
 	bool check_arrow_vs_bugs(ArrowProjectile@ a) {
+		float tol = a.is_bomb ? 1.5 : 1.25;
 		for (uint j = 0; j < bugs.length(); j++) {
 			Bug@ b = bugs[j];
 			if (!b.alive) continue;
@@ -725,11 +891,15 @@ class GameWorld {
 			float dy = b.y - a.y;
 			bool hit = false;
 			if (a.dir == DIR_UP || a.dir == DIR_DOWN) {
-				hit = (as_absf(dx) <= 1.25 && as_absf(dy) <= 1.25);
+				hit = (as_absf(dx) <= tol && as_absf(dy) <= tol);
 			} else {
-				hit = (as_absf(dy) <= 1.25 && as_absf(dx) <= 1.25);
+				hit = (as_absf(dy) <= tol && as_absf(dx) <= tol);
 			}
 			if (hit) {
+				if (a.is_bomb) {
+					detonate_bomb(a);
+					return true;
+				}
 				a.hit_ids.insert_last(b.id);
 				arrows_hit++;
 				b.hp -= a.damage;
@@ -763,8 +933,12 @@ class GameWorld {
 				a.y += ady * step_dist;
 				if (check_arrow_vs_bugs(a)) break;
 				if (a.x < ARENA_MIN - 0.25 || a.x > ARENA_MAX + 0.25 || a.y < ARENA_MIN - 0.25 || a.y > ARENA_MAX + 0.25) {
-					a.alive = false;
-					emit(EVT_ARROW_WALL, as_clampf(a.x, ARENA_MIN, ARENA_MAX), as_clampf(a.y, ARENA_MIN, ARENA_MAX), a.id);
+					if (a.is_bomb) {
+						detonate_bomb(a);
+					} else {
+						a.alive = false;
+						emit(EVT_ARROW_WALL, as_clampf(a.x, ARENA_MIN, ARENA_MAX), as_clampf(a.y, ARENA_MIN, ARENA_MAX), a.id);
+					}
 					break;
 				}
 			}
@@ -884,13 +1058,24 @@ class GameWorld {
 
 		if (invuln_timer > 0.0) invuln_timer = as_clampf(invuln_timer - dt, 0.0, 10.0);
 		if (fire_cooldown_timer > 0.0) fire_cooldown_timer = as_clampf(fire_cooldown_timer - dt, 0.0, 10.0);
+		if (bomb_cooldown_timer > 0.0) bomb_cooldown_timer = as_clampf(bomb_cooldown_timer - dt, 0.0, 10.0);
 		if (rapid_timer > 0.0) rapid_timer = as_clampf(rapid_timer - dt, 0.0, 60.0);
 		if (piercing_timer > 0.0) piercing_timer = as_clampf(piercing_timer - dt, 0.0, 60.0);
+		if (boost_timer > 0.0) boost_timer = as_clampf(boost_timer - dt, 0.0, 60.0);
 
 		update_arrows(dt);
 		update_bugs(dt);
 		if (game_over) return;
 		update_pickups(dt);
+
+		// Periodic in-game item spawns so health, bombs, and power-up boosts appear regularly
+		if (allow_random_drops && wave_active && count_alive_pickups() < 3) {
+			item_spawn_timer -= dt;
+			if (item_spawn_timer <= 0.0) {
+				spawn_arena_item();
+				item_spawn_timer = 10.0;
+			}
+		}
 
 		// Wave spawning & progression
 		if (difficulty == DIFF_PRACTICE) {
@@ -918,7 +1103,12 @@ class GameWorld {
 				int wave_bonus = as_round_int(float(wave * 50) * score_multiplier());
 				score += wave_bonus;
 				if (hp < max_hp) hp = as_clampi(hp + 1, 0, max_hp);
-				emit(EVT_WAVE_CLEAR, player_x, player_y, wave, "Wave " + wave + " cleared! Plus " + wave_bonus + " bonus");
+				string clear_msg = "Wave " + wave + " cleared! Plus " + wave_bonus + " bonus";
+				if (difficulty != DIFF_PRACTICE && arrow_bombs < max_arrow_bombs) {
+					arrow_bombs = as_clampi(arrow_bombs + 1, 0, max_arrow_bombs);
+					clear_msg += ", plus 1 arrow bomb";
+				}
+				emit(EVT_WAVE_CLEAR, player_x, player_y, wave, clear_msg);
 			}
 		} else {
 			wave_pause_timer -= dt;

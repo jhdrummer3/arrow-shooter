@@ -4,23 +4,24 @@
 
 ## Features
 
-- **Pure arrow-key and Enter gameplay**: Move and aim Up, Down, Left, or Right with the arrow keys, hold Shift + Arrow to turn in place, and press Enter to shoot arrows.
-- **3D HRTF and 2D spatial audio**: Every bug buzzes, clicks, or rumbles in real time around you on a 21x21 garden grid, with distinct sounds for footsteps, fence bumps, bowstring release, arrow flight, hits, splats, power-ups, radar pings, and wave fanfares.
+- **Pure arrow-key, Enter, and Arrow Bomb gameplay**: Move and aim Up, Down, Left, or Right with the arrow keys, hold Shift + Arrow to turn in place, press or hold Enter to shoot triple high-power arrows at double-time speed, and press B, F, or Ctrl + Enter to launch explosive Arrow Bombs.
+- **3D HRTF and 2D spatial audio**: Every bug buzzes, clicks, or rumbles in real time around you on a 21x21 garden grid, with distinct sounds for footsteps, fence bumps, bowstring release, arrow flight, arrow bombs and explosions, hits, splats, power-ups, boosts, radar pings, and wave fanfares.
 - **Target alignment tick**: Optional gentle harmonic tick alerts you when a bug is lined up straight in front of your bow, rising in pitch as the bug gets closer.
 - **5 Bug types and Boss waves**: Beetles, Flies, Wasps, Armored Tank Beetles, and the Swarm Queen Boss on every 5th wave.
-- **Power-ups and 4 modes**: Health Potion, Rapid Quiver, and Piercing Arrows across Easy, Normal, Hard, and Practice Arena modes.
+- **In-game items, power-ups, and 4 modes**: Health Potion, Medkit, Arrow Bomb Crate, Rapid Quiver, Piercing Arrows, and Power Boost (double damage, arrow speed, score, and faster movement) across Easy, Normal, Hard, and Practice Arena modes.
 - **Full screen reader support on every system**: Speaks menus, status checks, radar distances, and wave announcements through NVDA (or JAWS, Narrator) on Windows, Linda (or Orca) on Sona and Linux, and TalkBack on Android. Falls back to SAPI, speech-dispatcher, or the phone's voice when no screen reader runs. On Android the game notices by itself whether TalkBack is on, and checks again every 2 seconds. Plus an interactive **Learn Game Sounds** menu.
-- **Touch gestures**: Swipe to walk and aim, double tap to shoot, and more. See README.txt for the full list.
-- **Spoken power-ups**: When a power-up appears the game says what it is and where. Press Q to hear it again.
+- **Touch gestures**: Swipe to walk and aim, double tap to shoot, three-finger swipe up for Arrow Bombs, and more. See README.txt for the full list.
+- **Spoken power-ups and items**: When an item appears the game says what it is and where. Press Q to hear it again.
 
 ## Controls
 
 - **Arrow keys (Up, Down, Left, Right)**: Walk in that direction and aim your bow.
 - **Shift + Arrow key**: Turn in place without stepping.
-- **Enter**: Shoot an arrow in the direction you face.
+- **Enter**: Shoot three high-speed, high-power arrows side by side at double time; hold Enter to fire even faster.
+- **B, F, or Ctrl + Enter**: Launch an explosive Arrow Bomb (4.5-step blast radius).
 - **Space or R**: Radar ping (plays a ping from the nearest bug, speaks where it is, and how many bugs are in the garden).
-- **Q**: Speak where the nearest power-up is and how long it stays.
-- **C / H / S**: Speak Coordinates and facing / Health and power-ups / Score, wave, and combo.
+- **Q**: Speak where the nearest item or power-up is and how long it stays.
+- **C / H / S**: Speak Coordinates and facing / Health, bombs, and power-ups / Score, wave, and combo.
 - **T**: Toggle target alignment tick.
 - **Tab**: Toggle 3D HRTF headphone mode.
 - **Minus / Equals (or Page Down / Page Up)**: Adjust master volume.
@@ -54,7 +55,7 @@ nix-shell -p 'python3.withPackages(p:[p.pygobject3])' dbus xvfb pulseaudio xdoto
 
 Note for Android: NVGT 0.90 passes an empty argument to `aapt2`, which then fails with "failed to open file". Put a small `aapt2` in front of the real one that drops empty arguments.
 
-To regenerate the 34 synthesized WAV sound files using Python 3:
+To regenerate the 39 synthesized WAV sound files using Python 3:
 
 ```bash
 python3 tools/generate_sounds.py

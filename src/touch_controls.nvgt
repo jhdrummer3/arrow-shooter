@@ -12,12 +12,13 @@ bool g_touch_ready = false;
 // The gestures, in plain words. "How to Play" and "Touch gestures" read these.
 string[] touch_gesture_help = {
 	"Swipe up, down, left or right with one finger: walk and aim that way. In menus, swipe up and down to move through the choices.",
-	"Double tap with one finger: shoot three arrows. In menus, double tap to choose.",
+	"Double tap with one finger: shoot three high-power arrows at double time. In menus, double tap to choose.",
 	"Swipe with two fingers: turn in place to face that way, without stepping.",
 	"Tap and hold with one finger: radar ping, says where the nearest bug is.",
 	"Tap once with two fingers: score, wave and bugs left.",
-	"Double tap with two fingers: health and power-ups.",
+	"Double tap with two fingers: health, arrow bombs, and active power-ups or boosts.",
 	"Tap once with three fingers: your position and which way you face.",
+	"Swipe up with three fingers: launch an arrow bomb that explodes bugs nearby.",
 	"Swipe down with three fingers: pause menu. In menus, go back.",
 	"Tap and hold with two fingers: where the nearest power-up is.",
 	"Double tap with three fingers, or F12 on a keyboard: on Android, choose where speech goes: automatic, always TalkBack, or always the phone's own voice.",
@@ -126,6 +127,7 @@ void touch_setup() {
 	map.set("double_tap2f", KEY_H);
 	map.set("long_press2f", KEY_Q);
 	map.set("single_tap3f", KEY_C);
+	map.set("swipe_up3f", KEY_B);
 	map.set("swipe_down3f", KEY_ESCAPE);
 	map.set("double_tap3f", KEY_F12);
 	g_touch.add_touch_interface(touch_keyboard_interface(g_touch, map));

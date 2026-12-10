@@ -27,7 +27,7 @@ sleep 4
 for k in Return space h q s; do DISPLAY=:87 xdotool key $k; sleep 0.8; done
 sleep 1; kill $G $FL $X $SPD 2>/dev/null; sleep 1; kill -9 $G 2>/dev/null; kill $PA 2>/dev/null
 fail=0
-for want in "Welcome to Arrow Shooter" "Play Game, Normal" "Wave 1" "Health" "No power-ups" "Score"; do
+for want in "Welcome to Arrow Shooter" "Play Game, Normal" "Wave 1" "Health" "arrow bombs" "No power-ups" "Score"; do
   grep -q "SAY: .*$want" "$LOG" && echo "ok: $want" || { echo "MISSING: $want"; fail=1; }
 done
 [ $fail = 0 ] && echo "Speech check passed." || { echo "Speech check failed. Heard:"; cat "$LOG"; }

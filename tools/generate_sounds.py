@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthesize all 33 WAV sound effects for Arrow Shooter (44.1 kHz, 16-bit PCM).
+"""Synthesize all 39 WAV sound effects for Arrow Shooter (44.1 kHz, 16-bit PCM).
 
 Spatialized game sounds are strictly 1-channel mono so NVGT HRTF and 2D panning
 work accurately. Ambience, fanfares, and UI confirmation stingers are stereo.
@@ -176,24 +176,125 @@ def gen_wall() -> List[float]:
 
 
 def gen_bow_shoot() -> List[float]:
-    """Taut bowstring twang + release snap (mono ~0.16s)."""
+    """Crisp, punchy high-power bowstring release snap (mono ~0.10s)."""
     rng = random.Random(203)
-    n = int(SAMPLE_RATE * 0.16)
+    n = int(SAMPLE_RATE * 0.10)
     noise = [rng.uniform(-1.0, 1.0) for _ in range(n)]
     highpass_inplace(noise, 0.85)
+    lowpass_inplace(noise, 0.52)
+    out: List[float] = []
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        f = 280.0 + 190.0 * math.exp(-t * 48.0)
+        twang = (
+            math.sin(TWO_PI * f * t)
+            + 0.50 * math.sin(TWO_PI * f * 2.0 * t)
+            + 0.24 * math.sin(TWO_PI * f * 3.0 * t)
+        ) * math.exp(-t * 32.0)
+        punch = math.sin(TWO_PI * (150.0 * math.exp(-t * 35.0) + 70.0) * t) * math.exp(-t * 44.0)
+        snap = noise[i] * math.exp(-t * 82.0)
+        out.append(0.38 * twang + 0.25 * punch + 0.52 * snap)
+    return fade_edges(out, 1.0, 14.0)
+
+
+def gen_bomb_shoot() -> List[float]:
+    """Heavy arrow bomb launch thump + rising fuse hiss (mono ~0.24s)."""
+    rng = random.Random(207)
+    n = int(SAMPLE_RATE * 0.24)
+    noise = [rng.uniform(-1.0, 1.0) for _ in range(n)]
+    highpass_inplace(noise, 0.82)
     lowpass_inplace(noise, 0.45)
     out: List[float] = []
     for i in range(n):
         t = i / SAMPLE_RATE
-        f = 240.0 + 150.0 * math.exp(-t * 34.0)
-        twang = (
-            math.sin(TWO_PI * f * t)
-            + 0.45 * math.sin(TWO_PI * f * 2.0 * t)
-            + 0.20 * math.sin(TWO_PI * f * 3.0 * t)
-        ) * math.exp(-t * 20.0)
-        snap = noise[i] * math.exp(-t * 58.0)
-        out.append(0.42 * twang + 0.48 * snap)
-    return fade_edges(out, 1.5, 20.0)
+        f_thump = 165.0 * math.exp(-t * 14.0) + 58.0
+        thump = math.sin(TWO_PI * f_thump * t) * math.exp(-t * 16.0)
+        snap = math.sin(TWO_PI * 340.0 * t) * math.exp(-t * 38.0) * 0.35
+        fuse = noise[i] * (0.25 + 0.75 * min(1.0, t / 0.12)) * math.exp(-max(0.0, t - 0.10) * 10.0)
+        out.append(0.55 * thump + snap + 0.38 * fuse)
+    return fade_edges(out, 1.5, 24.0)
+
+
+def gen_bomb_fly() -> List[float]:
+    """Sizzling fuse crackle + deeper whistle swoosh (mono ~0.35s seamless loop)."""
+    rng = random.Random(208)
+    n = int(SAMPLE_RATE * 0.38)
+    noise = [rng.uniform(-1.0, 1.0) for _ in range(n)]
+    highpass_inplace(noise, 0.86)
+    lowpass_inplace(noise, 0.48)
+    crackle_rng = random.Random(209)
+    out: List[float] = []
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        whistle = math.sin(TWO_PI * 620.0 * t) * 0.18 + math.sin(TWO_PI * 930.0 * t) * 0.08
+        mod = 0.72 + 0.28 * math.sin(TWO_PI * 15.0 * t)
+        spark = 1.0 if crackle_rng.random() < 0.015 else 0.0
+        sizzle = noise[i] * 0.48 + spark * crackle_rng.uniform(-0.35, 0.35)
+        out.append((sizzle + whistle) * mod)
+    return make_seamless_loop(out, fade_ms=30.0)
+
+
+def gen_bomb_explode() -> List[float]:
+    """Deep booming sub-bass drop + explosion roar + crisp blast transient (mono ~0.55s)."""
+    rng = random.Random(210)
+    n = int(SAMPLE_RATE * 0.55)
+    roar_noise = [rng.uniform(-1.0, 1.0) for _ in range(n)]
+    lowpass_inplace(roar_noise, 0.22)
+    blast_noise = [rng.uniform(-1.0, 1.0) for _ in range(n)]
+    lowpass_inplace(blast_noise, 0.60)
+    out: List[float] = []
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        f_sub = 32.0 + 78.0 * math.exp(-t * 10.0)
+        boom = math.sin(TWO_PI * f_sub * t) * math.exp(-t * 5.8)
+        transient = blast_noise[i] * math.exp(-t * 42.0) * 0.65
+        roar = roar_noise[i] * math.exp(-t * 6.5) * (0.75 + 0.25 * math.sin(TWO_PI * 24.0 * t))
+        out.append(0.58 * boom + transient + 0.55 * roar)
+    return fade_edges(out, 1.0, 45.0)
+
+
+def gen_boost_get() -> Tuple[List[float], List[float]]:
+    """Exhilarating ascending power chord shimmer (stereo ~0.55s)."""
+    n = int(SAMPLE_RATE * 0.55)
+    left = [0.0] * n
+    right = [0.0] * n
+    notes = [
+        (0.00, 523.25),   # C5
+        (0.06, 659.25),   # E5
+        (0.12, 783.99),   # G5
+        (0.18, 1046.50),  # C6
+        (0.24, 1318.51),  # E6
+    ]
+    for idx, (st, freq) in enumerate(notes):
+        s_idx = int(st * SAMPLE_RATE)
+        pan = idx / float(len(notes) - 1)
+        l_gain = 0.85 - 0.35 * pan
+        r_gain = 0.50 + 0.35 * pan
+        for i in range(s_idx, n):
+            dt = (i - s_idx) / SAMPLE_RATE
+            env = math.exp(-dt * 7.5) * (1.0 - math.exp(-dt * 220.0))
+            shimmer = 1.0 + 0.12 * math.sin(TWO_PI * 18.0 * dt)
+            sig = (math.sin(TWO_PI * freq * dt) + 0.32 * math.sin(TWO_PI * freq * 2.0 * dt)) * env * shimmer * 0.28
+            left[i] += sig * l_gain
+            right[i] += sig * r_gain
+    return fade_edges(left, 2.0, 45.0), fade_edges(right, 2.0, 45.0)
+
+
+def gen_bomb_empty() -> List[float]:
+    """Two quick dry low metallic clicks for empty bomb quiver (mono ~0.12s)."""
+    n = int(SAMPLE_RATE * 0.12)
+    out = [0.0] * n
+    for st in (0.005, 0.055):
+        s_idx = int(st * SAMPLE_RATE)
+        clen = int(0.035 * SAMPLE_RATE)
+        for j in range(clen):
+            if s_idx + j >= n:
+                break
+            dt = j / SAMPLE_RATE
+            env = math.exp(-dt * 95.0)
+            sig = math.sin(TWO_PI * 240.0 * dt) * 0.6 + math.sin(TWO_PI * 390.0 * dt) * 0.3
+            out[s_idx + j] += sig * env * 0.55
+    return fade_edges(out, 1.0, 12.0)
 
 
 def gen_arrow_fly() -> List[float]:
@@ -581,6 +682,10 @@ def main() -> None:
         ("turn.wav", lambda: write_wav_mono(os.path.join(out_dir, "turn.wav"), gen_turn())),
         ("wall.wav", lambda: write_wav_mono(os.path.join(out_dir, "wall.wav"), gen_wall())),
         ("bow_shoot.wav", lambda: write_wav_mono(os.path.join(out_dir, "bow_shoot.wav"), gen_bow_shoot())),
+        ("bomb_shoot.wav", lambda: write_wav_mono(os.path.join(out_dir, "bomb_shoot.wav"), gen_bomb_shoot())),
+        ("bomb_fly.wav", lambda: write_wav_mono(os.path.join(out_dir, "bomb_fly.wav"), gen_bomb_fly())),
+        ("bomb_explode.wav", lambda: write_wav_mono(os.path.join(out_dir, "bomb_explode.wav"), gen_bomb_explode())),
+        ("bomb_empty.wav", lambda: write_wav_mono(os.path.join(out_dir, "bomb_empty.wav"), gen_bomb_empty())),
         ("arrow_fly.wav", lambda: write_wav_mono(os.path.join(out_dir, "arrow_fly.wav"), gen_arrow_fly())),
         ("arrow_wall.wav", lambda: write_wav_mono(os.path.join(out_dir, "arrow_wall.wav"), gen_arrow_wall())),
         ("target_lock.wav", lambda: write_wav_mono(os.path.join(out_dir, "target_lock.wav"), gen_target_lock())),
@@ -598,6 +703,7 @@ def main() -> None:
         ("boss_defeat.wav", lambda: write_wav_stereo(os.path.join(out_dir, "boss_defeat.wav"), *gen_boss_defeat())),
         ("pickup_loop.wav", lambda: write_wav_mono(os.path.join(out_dir, "pickup_loop.wav"), gen_pickup_loop())),
         ("pickup_get.wav", lambda: write_wav_stereo(os.path.join(out_dir, "pickup_get.wav"), *gen_pickup_get())),
+        ("boost_get.wav", lambda: write_wav_stereo(os.path.join(out_dir, "boost_get.wav"), *gen_boost_get())),
         ("radar_ping.wav", lambda: write_wav_mono(os.path.join(out_dir, "radar_ping.wav"), gen_radar_ping())),
         ("ambience.wav", lambda: write_wav_stereo(os.path.join(out_dir, "ambience.wav"), *gen_ambience())),
         ("wave_start.wav", lambda: write_wav_stereo(os.path.join(out_dir, "wave_start.wav"), *gen_chord_fanfare([(0.0, 440.0), (0.10, 554.37), (0.20, 659.25)], 0.65, 7.0))),

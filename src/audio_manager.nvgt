@@ -109,7 +109,16 @@ class AudioManager {
 					wall_speak_timer = 0.85;
 				}
 			} else if (evt.type == EVT_SHOOT) {
-				pool.play_extended_2d("sounds/bow_shoot.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 0.0, float(random(96, 104)));
+				float shoot_pitch = (evt.int_val == 1) ? float(random(106, 114)) : float(random(96, 104));
+				pool.play_extended_2d("sounds/bow_shoot.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 0.0, shoot_pitch);
+			} else if (evt.type == EVT_BOMB_SHOOT) {
+				pool.play_extended_2d("sounds/bomb_shoot.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 0.0, 100.0);
+			} else if (evt.type == EVT_BOMB_EXPLODE) {
+				pool.play_extended_2d("sounds/bomb_explode.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 1.5, 100.0);
+				if (!evt.text.empty() && !world.game_over) speak(evt.text, false);
+			} else if (evt.type == EVT_BOMB_EMPTY) {
+				pool.play_stationary_extended("sounds/bomb_empty.wav", false, 0.0, 0.0, 0.0, 100.0);
+				speak(evt.text, true);
 			} else if (evt.type == EVT_ARROW_WALL) {
 				pool.play_extended_2d("sounds/arrow_wall.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, -3.0, 100.0);
 			} else if (evt.type == EVT_BUG_SPAWN) {
@@ -130,8 +139,19 @@ class AudioManager {
 				pool.play_extended_2d("sounds/pickup_get.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, -4.0, 80.0);
 				if (!world.game_over) speak(evt.text + " appeared, " + describe_offset(evt.x - world.player_x, evt.y - world.player_y) + ". Press Q to find it.", false);
 			} else if (evt.type == EVT_PICKUP_GET) {
-				string ps = (evt.int_val == PICKUP_HEALTH) ? "sounds/player_heal.wav" : "sounds/pickup_get.wav";
-				pool.play_stationary_extended(ps, false, 0.0, 0.0, 0.0, 100.0);
+				string ps = "sounds/pickup_get.wav";
+				float ppitch = 100.0;
+				if (evt.int_val == PICKUP_HEALTH) {
+					ps = "sounds/player_heal.wav";
+				} else if (evt.int_val == PICKUP_MEGA_HEALTH) {
+					ps = "sounds/player_heal.wav";
+					ppitch = 115.0;
+				} else if (evt.int_val == PICKUP_BOOST) {
+					ps = "sounds/boost_get.wav";
+				} else if (evt.int_val == PICKUP_BOMB) {
+					ppitch = 88.0;
+				}
+				pool.play_stationary_extended(ps, false, 0.0, 0.0, 0.0, ppitch);
 				speak(evt.text, false);
 			} else if (evt.type == EVT_WAVE_START) {
 				pool.play_stationary_extended("sounds/wave_start.wav", false, 0.0, 0.0, -2.0, 100.0);
@@ -163,15 +183,18 @@ class AudioManager {
 			}
 		}
 
-		// Sync looping arrow whooshes
+		// Sync looping arrow and bomb whooshes
 		for (uint i = 0; i < world.arrows.length(); i++) {
 			ArrowProjectile@ a = world.arrows[i];
-			if (a.alive && a.sound_slot < 0) {
+			if (a.alive && a.sound_slot < 0 && a.has_fly_sound) {
+				string fly_sound = a.is_bomb ? "sounds/bomb_fly.wav" : "sounds/arrow_fly.wav";
+				float fly_vol = a.is_bomb ? -2.0 : -5.0;
+				float fly_pitch = a.is_bomb ? 100.0 : ((world.boost_timer > 0.0) ? 122.0 : (a.piercing ? 115.0 : 100.0));
 				a.sound_slot = pool.play_extended_2d(
-					"sounds/arrow_fly.wav",
+					fly_sound,
 					world.player_x, world.player_y,
 					a.x, a.y,
-					0.0, 0, 0, 0, 0, true, 0.0, 0.0, -5.0, a.piercing ? 115.0 : 100.0
+					0.0, 0, 0, 0, 0, true, 0.0, 0.0, fly_vol, fly_pitch
 				);
 			} else if (!a.alive && a.sound_slot >= 0) {
 				pool.destroy_sound(a.sound_slot);
@@ -188,11 +211,16 @@ class AudioManager {
 		for (uint i = 0; i < world.pickups.length(); i++) {
 			Pickup@ p = world.pickups[i];
 			if (p.alive && p.sound_slot < 0) {
+				float p_pitch = 106.0;
+				if (p.type == PICKUP_BOMB) p_pitch = 78.0;
+				else if (p.type == PICKUP_HEALTH) p_pitch = 100.0;
+				else if (p.type == PICKUP_MEGA_HEALTH) p_pitch = 112.0;
+				else if (p.type == PICKUP_BOOST) p_pitch = 125.0;
 				p.sound_slot = pool.play_extended_2d(
 					"sounds/pickup_loop.wav",
 					world.player_x, world.player_y,
 					p.x, p.y,
-					0.0, 0, 0, 0, 0, true, 0.0, 0.0, -4.0, 100.0
+					0.0, 0, 0, 0, 0, true, 0.0, 0.0, -4.0, p_pitch
 				);
 			} else if (!p.alive && p.sound_slot >= 0) {
 				pool.destroy_sound(p.sound_slot);

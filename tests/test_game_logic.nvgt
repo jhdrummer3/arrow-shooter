@@ -133,21 +133,31 @@ void test_arrow_hits_and_combo() {
 	assert_eq_int(w.combo, 1, "combo incremented to 1");
 	assert_eq_int(w.score, 10, "Beetle awards 10 points");
 
-	// 2 HP wasp straight right
+	// 2 HP wasp straight right -> killed in 1 high-power arrow
 	Bug@ wasp = w.spawn_bug_at(BUG_WASP, 16.0, 10.0);
 	w.turn_player(DIR_RIGHT);
 	w.fire_cooldown_timer = 0.0;
 	w.shoot_arrow();
 	for (int i = 0; i < 10; i++) w.update(0.03);
-	assert_true(wasp.alive, "Wasp survives first arrow");
-	assert_eq_int(wasp.hp, 1, "Wasp has 1 HP left");
+	assert_true(!wasp.alive, "Wasp killed in 1 high-power arrow");
+	assert_eq_int(w.combo, 2, "Combo incremented to 2");
+	assert_eq_int(w.score, 10 + 30, "Wasp awards 25 + 5 combo bonus");
+
+	// 3 HP tank beetle straight down -> survives first 2-dmg arrow, dies on second
+	Bug@ tank = w.spawn_bug_at(BUG_TANK, 10.0, 4.0);
+	w.turn_player(DIR_DOWN);
+	w.fire_cooldown_timer = 0.0;
+	w.shoot_arrow();
+	for (int i = 0; i < 10; i++) w.update(0.03);
+	assert_true(tank.alive, "Tank Beetle survives first 2-damage arrow");
+	assert_eq_int(tank.hp, 1, "Tank Beetle has 1 HP left");
 
 	w.fire_cooldown_timer = 0.0;
 	w.shoot_arrow();
 	for (int i = 0; i < 10; i++) w.update(0.03);
-	assert_true(!wasp.alive, "Wasp killed by second arrow");
-	assert_eq_int(w.combo, 2, "Combo incremented to 2");
-	assert_eq_int(w.score, 10 + 30, "Wasp awards 25 + 5 combo bonus");
+	assert_true(!tank.alive, "Tank Beetle killed by second arrow");
+	assert_eq_int(w.combo, 3, "Combo incremented to 3");
+	assert_eq_int(w.score, 40 + 50, "Tank Beetle awards 40 + 10 combo bonus");
 }
 
 void test_piercing_arrow() {
@@ -157,14 +167,14 @@ void test_piercing_arrow() {
 	w.bugs_remaining_to_spawn = 0;
 	w.piercing_timer = 10.0;
 
-	Bug@ b1 = w.spawn_bug_at(BUG_WASP, 10.0, 14.0);
-	Bug@ b2 = w.spawn_bug_at(BUG_WASP, 10.0, 18.0);
+	Bug@ b1 = w.spawn_bug_at(BUG_TANK, 10.0, 14.0);
+	Bug@ b2 = w.spawn_bug_at(BUG_TANK, 10.0, 18.0);
 	w.turn_player(DIR_UP);
 	w.shoot_arrow();
 	for (int i = 0; i < 15; i++) w.update(0.03);
-	assert_true(!b1.alive, "Piercing arrow kills first 2-HP wasp");
-	assert_true(!b2.alive, "Piercing arrow pierces and kills second 2-HP wasp");
-	assert_eq_int(w.bugs_killed, 2, "Both wasps killed with 1 piercing shot");
+	assert_true(!b1.alive, "Piercing arrow kills first 3-HP tank beetle");
+	assert_true(!b2.alive, "Piercing arrow pierces and kills second 3-HP tank beetle");
+	assert_eq_int(w.bugs_killed, 2, "Both tank beetles killed with 1 piercing shot");
 }
 
 void test_triple_shot_and_held_fire() {
@@ -175,14 +185,20 @@ void test_triple_shot_and_held_fire() {
 	uint before = w.arrows.length();
 	assert_true(w.shoot_arrow(), "Triple shot fires");
 	assert_eq_int(int(w.arrows.length() - before), 3, "One shot makes three arrows");
-	assert_near(w.fire_cooldown_timer, 0.24, 0.01, "Tapping Enter keeps normal reload");
+	ArrowProjectile@ fired = w.arrows[w.arrows.length() - 1];
+	assert_near(fired.speed, 60.0, 0.01, "High-power arrow speed is 60.0");
+	assert_eq_int(fired.damage, 2, "High-power arrow damage is 2");
+	assert_near(w.fire_cooldown_timer, 0.12, 0.01, "Tapping Enter keeps double-time reload 0.12s");
 	w.fire_cooldown_timer = 0.0;
 	w.shoot_arrow(true);
-	assert_near(w.fire_cooldown_timer, 0.12, 0.01, "Holding Enter reloads twice as fast");
+	assert_near(w.fire_cooldown_timer, 0.06, 0.01, "Holding Enter reloads twice as fast 0.06s");
 	w.rapid_timer = 5.0;
 	w.fire_cooldown_timer = 0.0;
+	w.shoot_arrow(false);
+	assert_near(w.fire_cooldown_timer, 0.06, 0.01, "Rapid Quiver tap reload is 0.06s");
+	w.fire_cooldown_timer = 0.0;
 	w.shoot_arrow(true);
-	assert_near(w.fire_cooldown_timer, 0.05, 0.01, "Holding Enter with Rapid Quiver is twice as fast too");
+	assert_near(w.fire_cooldown_timer, 0.04, 0.01, "Holding Enter with Rapid Quiver reloads in 0.04s");
 
 	// A side arrow beside the fence is skipped, not wasted.
 	GameWorld e;
@@ -252,15 +268,47 @@ void test_powerups() {
 	w.move_player(DIR_UP);
 	assert_eq_int(w.hp, 4, "Health pickup restores +2 HP");
 
-	w.spawn_pickup_at(PICKUP_RAPID, 10.0, 12.0);
+	w.hp = 1;
+	w.spawn_pickup_at(PICKUP_MEGA_HEALTH, 10.0, 12.0);
 	w.move_player(DIR_UP);
-	assert_true(w.rapid_timer > 11.0, "Rapid quiver activates 12s timer");
-	w.shoot_arrow();
-	assert_near(w.fire_cooldown_timer, 0.10, 0.01, "Rapid quiver reduces cooldown to 0.10s");
+	assert_eq_int(w.hp, 5, "Medkit restores +4 HP");
 
-	w.spawn_pickup_at(PICKUP_PIERCING, 10.0, 13.0);
+	int score_before = w.score;
+	w.spawn_pickup_at(PICKUP_MEGA_HEALTH, 10.0, 13.0);
 	w.move_player(DIR_UP);
-	assert_true(w.piercing_timer > 11.0, "Piercing arrows activates 12s timer");
+	assert_eq_int(w.score, score_before + 50, "Medkit at full health grants +50 points");
+
+	w.spawn_pickup_at(PICKUP_RAPID, 10.0, 14.0);
+	w.move_player(DIR_UP);
+	assert_true(w.rapid_timer > 13.0, "Rapid quiver activates 14s timer");
+	w.shoot_arrow();
+	assert_near(w.fire_cooldown_timer, 0.06, 0.01, "Rapid quiver reduces cooldown to 0.06s");
+
+	w.spawn_pickup_at(PICKUP_PIERCING, 10.0, 15.0);
+	w.move_player(DIR_UP);
+	assert_true(w.piercing_timer > 13.0, "Piercing arrows activates 14s timer");
+
+	w.arrow_bombs = 2;
+	w.spawn_pickup_at(PICKUP_BOMB, 10.0, 16.0);
+	w.move_player(DIR_UP);
+	assert_eq_int(w.arrow_bombs, 4, "Arrow Bomb Crate adds +2 bombs");
+
+	w.arrow_bombs = w.max_arrow_bombs;
+	int bomb_score_before = w.score;
+	w.spawn_pickup_at(PICKUP_BOMB, 10.0, 17.0);
+	w.move_player(DIR_UP);
+	assert_eq_int(w.score, bomb_score_before + 50, "Arrow Bomb Crate when full grants +50 points");
+
+	w.spawn_pickup_at(PICKUP_BOOST, 10.0, 18.0);
+	w.move_player(DIR_UP);
+	assert_true(w.boost_timer > 14.0, "Power Boost activates 15s timer");
+	assert_near(w.score_multiplier(), 2.0, 0.01, "Power Boost doubles score multiplier");
+	assert_true(w.player_step_delay(false) < 0.13, "Power Boost speeds up walking");
+	w.fire_cooldown_timer = 0.0;
+	w.shoot_arrow(false);
+	ArrowProjectile@ boosted = w.arrows[w.arrows.length() - 1];
+	assert_near(boosted.speed, 80.0, 0.01, "Power Boost increases arrow speed to 80.0");
+	assert_eq_int(boosted.damage, 6, "Power Boost doubles piercing arrow damage to 6");
 }
 
 void test_wave_progression_and_boss() {
@@ -319,7 +367,7 @@ void test_places_and_speech_choice() {
 	w.spawn_pickup_at(PICKUP_HEALTH, 10.0, 18.0);
 	string p = w.describe_nearest_pickup();
 	assert_true(p.find("Rapid Quiver, 3 steps right") == 0, "Nearest power-up named with place");
-	assert_true(p.find("18 seconds left") >= 0, "Power-up time left");
+	assert_true(p.find("25 seconds left") >= 0, "Power-up time left");
 
 	w.spawn_bug_at(BUG_BEETLE, 10.0, 14.0);
 	float bx = 0.0;
@@ -336,6 +384,89 @@ void test_places_and_speech_choice() {
 	assert_true(!speech_uses_talkback(SPEECH_VOICE, true), "Always phone voice");
 }
 
+void test_arrow_bombs_and_arena_items() {
+	GameWorld w;
+	w.reset(DIFF_NORMAL);
+	w.allow_random_drops = false;
+	w.bugs_remaining_to_spawn = 0;
+	assert_eq_int(w.arrow_bombs, 3, "Normal mode starts with 3 arrow bombs");
+
+	GameWorld pr;
+	pr.reset(DIFF_PRACTICE);
+	pr.bugs_remaining_to_spawn = 0;
+	assert_eq_int(pr.arrow_bombs, 99, "Practice mode starts with 99 arrow bombs");
+	assert_true(pr.shoot_bomb(), "Practice mode shoots arrow bomb");
+	assert_eq_int(pr.arrow_bombs, 99, "Practice mode does not consume arrow bombs");
+
+	// Blast radius catches multiple nearby bugs and knocks back surviving Boss
+	Bug@ b1 = w.spawn_bug_at(BUG_BEETLE, 10.0, 15.0);
+	Bug@ b2 = w.spawn_bug_at(BUG_WASP, 12.5, 16.5);
+	Bug@ b3 = w.spawn_bug_at(BUG_TANK, 8.0, 15.0);
+	Bug@ far_bug = w.spawn_bug_at(BUG_FLY, 2.0, 2.0);
+	Bug@ boss = w.spawn_bug_at(BUG_BOSS, 10.0, 17.0);
+	w.turn_player(DIR_UP);
+	w.take_events();
+	assert_true(w.shoot_bomb(), "Bomb launches");
+	assert_eq_int(w.arrow_bombs, 2, "Launching bomb decrements count to 2");
+	assert_eq_int(w.bombs_fired, 1, "bombs_fired incremented to 1");
+	for (int i = 0; i < 15; i++) w.update(0.02);
+	assert_true(!b1.alive, "Bomb kills direct-hit beetle");
+	assert_true(!b2.alive, "Bomb AoE kills nearby wasp");
+	assert_true(!b3.alive, "Bomb AoE kills 3-HP tank beetle");
+	assert_true(far_bug.alive, "Far bug outside blast radius survives");
+	assert_true(boss.alive, "Swarm Queen survives 5-damage bomb");
+	assert_eq_int(boss.hp, 3, "Swarm Queen takes 5 bomb damage");
+	assert_true(boss.y > 18.0, "Swarm Queen knocked back by bomb blast");
+	GameEvent@[] evts = w.take_events();
+	assert_true(has_event(evts, EVT_BOMB_SHOOT), "Bomb launch emits EVT_BOMB_SHOOT");
+	assert_true(has_event(evts, EVT_BOMB_EXPLODE), "Bomb detonation emits EVT_BOMB_EXPLODE");
+
+	// Fence detonation catches a bug hugging the fence
+	Bug@ fence_bug = w.spawn_bug_at(BUG_BEETLE, 18.5, 10.0);
+	w.turn_player(DIR_RIGHT);
+	w.bomb_cooldown_timer = 0.0;
+	assert_true(w.shoot_bomb(), "Second bomb launches toward fence");
+	for (int i = 0; i < 20; i++) w.update(0.03);
+	assert_true(!fence_bug.alive, "Bomb detonates on fence and kills nearby bug");
+
+	// Spend last bomb and verify empty check
+	w.bomb_cooldown_timer = 0.0;
+	assert_true(w.shoot_bomb(), "Third bomb launches");
+	assert_eq_int(w.arrow_bombs, 0, "Zero bombs remaining");
+	w.bomb_cooldown_timer = 0.0;
+	w.take_events();
+	assert_true(!w.shoot_bomb(), "Cannot shoot bomb when empty");
+	GameEvent@[] empty_evts = w.take_events();
+	assert_true(has_event(empty_evts, EVT_BOMB_EMPTY), "Empty bomb attempt emits EVT_BOMB_EMPTY");
+
+	// Wave clear restores +1 arrow bomb (capped at max_arrow_bombs)
+	w.bugs.resize(0);
+	w.bugs_remaining_to_spawn = 0;
+	w.update(0.05);
+	assert_eq_int(w.arrow_bombs, 1, "Wave clear grants +1 arrow bomb");
+
+	// Periodic arena item spawns after 5.0 seconds when allow_random_drops is true
+	GameWorld items;
+	items.reset(DIFF_NORMAL);
+	items.bugs_remaining_to_spawn = 0;
+	items.spawn_bug_at(BUG_BEETLE, 19.0, 19.0);
+	for (int i = 0; i < 55; i++) items.update(0.1);
+	assert_true(items.count_alive_pickups() >= 1, "Arena spawns collectible item after 5s");
+
+	// Verify item names for new pickup types
+	GameWorld names;
+	names.reset(DIFF_NORMAL);
+	names.bugs_remaining_to_spawn = 0;
+	names.spawn_pickup_at(PICKUP_MEGA_HEALTH, 11.0, 10.0);
+	assert_true(names.describe_nearest_pickup().find("Medkit") == 0, "Describes Medkit item");
+	names.pickups.resize(0);
+	names.spawn_pickup_at(PICKUP_BOMB, 10.0, 11.0);
+	assert_true(names.describe_nearest_pickup().find("Arrow Bomb Crate") == 0, "Describes Arrow Bomb Crate item");
+	names.pickups.resize(0);
+	names.spawn_pickup_at(PICKUP_BOOST, 9.0, 10.0);
+	assert_true(names.describe_nearest_pickup().find("Power Boost") == 0, "Describes Power Boost item");
+}
+
 void main() {
 	test_spawn_and_walls();
 	test_movement_and_turn_in_place();
@@ -349,6 +480,7 @@ void main() {
 	test_wave_progression_and_boss();
 	test_radar_query();
 	test_places_and_speech_choice();
+	test_arrow_bombs_and_arena_items();
 
 	println("Arrow Shooter Logic Tests: " + g_passed + " passed, " + g_failed + " failed.");
 	if (g_failed > 0) exit(1);

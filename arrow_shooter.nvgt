@@ -13,7 +13,7 @@ void drain_keys() {
 	timer t;
 	while (t.elapsed < 300) {
 		touch_monitor();
-		if (!key_down(KEY_RETURN) && !key_down(KEY_NUMPAD_ENTER) && !key_down(KEY_ESCAPE) && !key_down(KEY_SPACE)) {
+		if (!key_down(KEY_RETURN) && !key_down(KEY_NUMPAD_ENTER) && !key_down(KEY_ESCAPE) && !key_down(KEY_SPACE) && !key_down(KEY_B) && !key_down(KEY_F)) {
 			break;
 		}
 		wait(10);
@@ -23,17 +23,22 @@ void drain_keys() {
 	key_pressed(KEY_NUMPAD_ENTER);
 	key_pressed(KEY_ESCAPE);
 	key_pressed(KEY_SPACE);
+	key_pressed(KEY_B);
+	key_pressed(KEY_F);
 }
 
 void speak_health_status(GameWorld@ world) {
 	string msg = (world.difficulty == DIFF_PRACTICE)
-		? "Practice mode, infinite health"
-		: ("Health " + world.hp + " of " + world.max_hp);
+		? "Practice mode, infinite health, infinite arrow bombs"
+		: ("Health " + world.hp + " of " + world.max_hp + ", " + world.arrow_bombs + " arrow bombs");
 	if (world.rapid_timer > 0.0) {
 		msg += ", Rapid quiver " + as_round_int(world.rapid_timer) + " seconds";
 	}
 	if (world.piercing_timer > 0.0) {
 		msg += ", Piercing arrows " + as_round_int(world.piercing_timer) + " seconds";
+	}
+	if (world.boost_timer > 0.0) {
+		msg += ", Power boost " + as_round_int(world.boost_timer) + " seconds";
 	}
 	speak(msg, true);
 }
@@ -153,7 +158,7 @@ string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, Audi
 
 			if (pressed_dir != -1) {
 				world.move_player(pressed_dir);
-				step_repeat_timer = 0.175;
+				step_repeat_timer = world.player_step_delay(false);
 			} else {
 				int held_dir = -1;
 				if (key_down(KEY_UP)) held_dir = DIR_UP;
@@ -165,7 +170,7 @@ string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, Audi
 					step_repeat_timer -= dt;
 					if (step_repeat_timer <= 0.0) {
 						world.move_player(held_dir);
-						step_repeat_timer = 0.155;
+						step_repeat_timer = world.player_step_delay(true);
 					}
 				} else {
 					step_repeat_timer = 0.0;
@@ -173,11 +178,16 @@ string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, Audi
 			}
 		}
 
-		// Shoot three arrows with Enter. Holding Enter down shoots twice as fast.
-		if (key_pressed(KEY_RETURN) || key_pressed(KEY_NUMPAD_ENTER)) {
-			world.shoot_arrow(false);
-		} else if (key_down(KEY_RETURN) || key_down(KEY_NUMPAD_ENTER)) {
-			world.shoot_arrow(true);
+		// Launch Arrow Bombs with B, F, or Ctrl+Enter; shoot high-power triple arrows at double time with Enter.
+		bool ctrl_held = key_down(KEY_LCTRL) || key_down(KEY_RCTRL);
+		if (key_pressed(KEY_B) || key_pressed(KEY_F) || (ctrl_held && (key_pressed(KEY_RETURN) || key_pressed(KEY_NUMPAD_ENTER)))) {
+			world.shoot_bomb();
+		} else if (!ctrl_held) {
+			if (key_pressed(KEY_RETURN) || key_pressed(KEY_NUMPAD_ENTER)) {
+				world.shoot_arrow(false);
+			} else if (key_down(KEY_RETURN) || key_down(KEY_NUMPAD_ENTER)) {
+				world.shoot_arrow(true);
+			}
 		}
 
 		// Accessible helper & status keys
