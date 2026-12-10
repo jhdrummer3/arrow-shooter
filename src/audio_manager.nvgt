@@ -78,7 +78,7 @@ class AudioManager {
 	void play_radar(GameWorld@ world) {
 		float bx = 0.0;
 		float by = 0.0;
-		string desc = world.describe_nearest_bug(bx, by);
+		string desc = world.radar_report(bx, by);
 		pool.play_extended_2d("sounds/radar_ping.wav", world.player_x, world.player_y, bx, by, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 0.0, 100.0);
 		speak(desc, true);
 	}
@@ -126,7 +126,9 @@ class AudioManager {
 				pool.play_stationary_extended("sounds/player_hurt.wav", false, 0.0, 0.0, 0.0, 100.0);
 				if (!world.game_over) speak(evt.text, true);
 			} else if (evt.type == EVT_PICKUP_SPAWN) {
-				pool.play_extended_2d("sounds/target_lock.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, -2.0, 120.0);
+				// Its own sound (not the aiming tick), and where it is.
+				pool.play_extended_2d("sounds/pickup_get.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, -4.0, 80.0);
+				if (!world.game_over) speak(evt.text + " appeared, " + describe_offset(evt.x - world.player_x, evt.y - world.player_y) + ". Press Q to find it.", false);
 			} else if (evt.type == EVT_PICKUP_GET) {
 				string ps = (evt.int_val == PICKUP_HEALTH) ? "sounds/player_heal.wav" : "sounds/pickup_get.wav";
 				pool.play_stationary_extended(ps, false, 0.0, 0.0, 0.0, 100.0);

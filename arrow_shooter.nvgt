@@ -190,6 +190,9 @@ string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, Audi
 		if (key_pressed(KEY_H)) {
 			speak_health_status(world);
 		}
+		if (key_pressed(KEY_Q)) {
+			speak(world.describe_nearest_pickup(), true);
+		}
 		if (key_pressed(KEY_S)) {
 			speak_score_status(world);
 		}
@@ -249,7 +252,8 @@ void main() {
 	audio.apply_settings(settings, false);
 
 	touch_setup();
-	speak("Welcome to Arrow Shooter!", true);
+	string hint = android_start_hint();
+	speak("Welcome to Arrow Shooter! " + hint, true);
 
 	while (true) {
 		string choice = show_main_menu();

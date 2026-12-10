@@ -9,15 +9,17 @@
 - **Target alignment tick**: Optional gentle harmonic tick alerts you when a bug is lined up straight in front of your bow, rising in pitch as the bug gets closer.
 - **5 Bug types and Boss waves**: Beetles, Flies, Wasps, Armored Tank Beetles, and the Swarm Queen Boss on every 5th wave.
 - **Power-ups and 4 modes**: Health Potion, Rapid Quiver, and Piercing Arrows across Easy, Normal, Hard, and Practice Arena modes.
-- **Full screen reader support on every system**: Speaks menus, status checks, radar distances, and wave announcements through NVDA (or JAWS, Narrator) on Windows, Linda (or Orca) on Sona and Linux, and TalkBack on Android. Falls back to SAPI, speech-dispatcher, or the phone's voice when no screen reader runs. Plus an interactive **Learn Game Sounds** menu.
+- **Full screen reader support on every system**: Speaks menus, status checks, radar distances, and wave announcements through NVDA (or JAWS, Narrator) on Windows, Linda (or Orca) on Sona and Linux, and TalkBack on Android. Falls back to SAPI, speech-dispatcher, or the phone's voice when no screen reader runs. On Android the game notices by itself whether TalkBack is on, and checks again every 2 seconds. Plus an interactive **Learn Game Sounds** menu.
 - **Touch gestures**: Swipe to walk and aim, double tap to shoot, and more. See README.txt for the full list.
+- **Spoken power-ups**: When a power-up appears the game says what it is and where. Press Q to hear it again.
 
 ## Controls
 
 - **Arrow keys (Up, Down, Left, Right)**: Walk in that direction and aim your bow.
 - **Shift + Arrow key**: Turn in place without stepping.
 - **Enter**: Shoot an arrow in the direction you face.
-- **Space or R**: Radar ping (plays a ping from the nearest bug and speaks its direction and distance).
+- **Space or R**: Radar ping (plays a ping from the nearest bug, speaks where it is, and how many bugs are in the garden).
+- **Q**: Speak where the nearest power-up is and how long it stays.
 - **C / H / S**: Speak Coordinates and facing / Health and power-ups / Score, wave, and combo.
 - **T**: Toggle target alignment tick.
 - **Tab**: Toggle 3D HRTF headphone mode.
@@ -27,7 +29,7 @@
 ## Installing
 
 - **Windows**: download `ArrowShooter-Windows.zip` from the latest GitHub Release, extract it, and run `ArrowShooter.exe`. NVDA reads the game.
-- **Android**: download `ArrowShooter.apk` from the latest release and open it to install. TalkBack reads the game. Double tap with three fingers to switch to the phone's own voice if you do not use TalkBack.
+- **Android**: download `ArrowShooter.apk` from the latest release and open it to install. TalkBack reads the game while it is on, and the phone's own voice speaks when TalkBack is off or paused. With TalkBack on, double tap and hold, then swipe. Pause TalkBack for quicker play.
 - **Sona**: run `sona/install-local.sh` in this folder. Arrow Shooter appears in the menu under Games, and Linda reads it.
 - **Other Linux**: download `ArrowShooter-Linux.tar.gz`, extract it, and run `./ArrowShooter`. On NixOS, use `nix-build` instead.
 
@@ -60,4 +62,4 @@ python3 tools/generate_sounds.py
 
 ## License
 
-GNU General Public License v3.0. See [LICENSE](LICENSE).
+GNU Affero General Public License v3.0 (AGPL-3.0). See [LICENSE](LICENSE).

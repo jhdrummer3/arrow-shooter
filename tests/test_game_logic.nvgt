@@ -306,6 +306,36 @@ void test_radar_query() {
 	assert_true(desc.find("3 steps down") >= 0, "Radar describes 3 steps down");
 }
 
+void test_places_and_speech_choice() {
+	assert_true(describe_offset(0.2, -0.3) == "right next to you", "Offset next to you");
+	assert_true(describe_offset(1.0, -1.0) == "1 step right, 1 step down", "Offset one step");
+	assert_true(describe_offset(-3.0, 2.0) == "3 steps left, 2 steps up", "Offset several steps");
+
+	GameWorld w;
+	w.reset(DIFF_NORMAL);
+	w.bugs_remaining_to_spawn = 0;
+	assert_true(w.describe_nearest_pickup() == "No power-ups in the garden", "No power-up message");
+	w.spawn_pickup_at(PICKUP_RAPID, 13.0, 10.0);
+	w.spawn_pickup_at(PICKUP_HEALTH, 10.0, 18.0);
+	string p = w.describe_nearest_pickup();
+	assert_true(p.find("Rapid Quiver, 3 steps right") == 0, "Nearest power-up named with place");
+	assert_true(p.find("18 seconds left") >= 0, "Power-up time left");
+
+	w.spawn_bug_at(BUG_BEETLE, 10.0, 14.0);
+	float bx = 0.0;
+	float by = 0.0;
+	string one = w.radar_report(bx, by);
+	assert_true(one == "Beetle, 4 steps up", "Radar with one bug has no count");
+	w.spawn_bug_at(BUG_FLY, 2.0, 2.0);
+	string two = w.radar_report(bx, by);
+	assert_true(two.find("Beetle, 4 steps up. 2 bugs in the garden") == 0, "Radar counts bugs");
+
+	assert_true(speech_uses_talkback(SPEECH_AUTO, true), "Auto uses TalkBack when on");
+	assert_true(!speech_uses_talkback(SPEECH_AUTO, false), "Auto uses phone voice when TalkBack off");
+	assert_true(speech_uses_talkback(SPEECH_TALKBACK, false), "Always TalkBack");
+	assert_true(!speech_uses_talkback(SPEECH_VOICE, true), "Always phone voice");
+}
+
 void main() {
 	test_spawn_and_walls();
 	test_movement_and_turn_in_place();
@@ -318,6 +348,7 @@ void main() {
 	test_powerups();
 	test_wave_progression_and_boss();
 	test_radar_query();
+	test_places_and_speech_choice();
 
 	println("Arrow Shooter Logic Tests: " + g_passed + " passed, " + g_failed + " failed.");
 	if (g_failed > 0) exit(1);

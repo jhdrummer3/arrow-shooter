@@ -158,18 +158,18 @@ void show_how_to_play_menu() {
 	m.add_item("Hold Shift plus an arrow key: Turn to face that direction without taking a step.");
 	m.add_item("Enter: Shoot three arrows side by side in the direction you are facing. Hold Enter down to shoot twice as fast.");
 	m.add_item("Target tick: A soft tick tells you a bug is lined up in front of your bow.");
-	m.add_item("Space or R: Radar ping. Plays a ping at the nearest bug and speaks where it is.");
+	m.add_item("Space or R: Radar ping. Plays a ping at the nearest bug, speaks where it is, and how many bugs are left in the garden.");
 	m.add_item("C: Speak your current coordinates and facing direction.");
 	m.add_item("H: Speak your current health and active power-ups.");
+	m.add_item("Q: Speak where the nearest power-up is and how long it stays.");
 	m.add_item("S: Speak your score, wave number, combo, and bugs remaining.");
 	m.add_item("T: Toggle target alignment tick on or off.");
 	m.add_item("Tab: Toggle 3D HRTF headphone audio on or off.");
 	m.add_item("Minus and Equals, or Page Down and Page Up: Adjust master volume.");
 	m.add_item("P or Escape: Pause the game and open the pause menu.");
-	m.add_item("Power-ups: Health Potion heals 2 HP, Rapid Quiver shoots faster, Piercing Arrows pierce bugs and deal double damage.");
+	m.add_item("Power-ups: Health Potion heals 2 HP, Rapid Quiver shoots faster, Piercing Arrows pierce bugs and deal double damage. When one appears, the game says where. Walk onto it to pick it up. It sparkles for 18 seconds.");
 	m.add_item("Touch screen and phone controls follow.");
 	for (uint g = 0; g < touch_gesture_help.length(); g++) m.add_item(touch_gesture_help[g]);
-	m.add_item("Android Back button: pause the game, or go back in a menu.");
 	m.add_item("Go back", "back");
 	while (true) {
 		int idx = m.run();
@@ -207,6 +207,8 @@ void show_settings_menu(GameSettings@ settings, AudioManager@ audio, bool in_gam
 	int i_amb = m.add_item("Garden Background Ambience: " + (settings.ambience ? "On" : "Off"), "ambience");
 	int i_vol = m.add_item("Master Volume: " + format_volume_label(settings.master_volume), "volume");
 	int i_tts = m.add_item("Speech and Screen Reader Settings", "tts");
+	int i_phone = -1;
+	if (system_is_mobile) i_phone = m.add_item("Phone Speech: " + speech_mode_name(g_speech_mode), "phone_speech");
 	m.add_item("Go back", "back");
 
 	while (true) {
@@ -250,6 +252,9 @@ void show_settings_menu(GameSettings@ settings, AudioManager@ audio, bool in_gam
 			string lbl = "Master Volume: " + format_volume_label(settings.master_volume);
 			m.set_item_text(i_vol, lbl);
 			speak(lbl, true);
+		} else if (id == "phone_speech") {
+			set_speech_mode((g_speech_mode + 1) % 3);
+			m.set_item_text(i_phone, "Phone Speech: " + speech_mode_name(g_speech_mode));
 		} else if (id == "tts") {
 			tts_config(tts, true);
 		}
