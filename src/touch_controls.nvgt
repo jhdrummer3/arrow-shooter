@@ -11,30 +11,42 @@ bool g_touch_ready = false;
 
 // The gestures, in plain words. "How to Play" and "Touch gestures" read these.
 string[] touch_gesture_help = {
-	"Swipe up, down, left or right with one finger: walk and aim that way. In menus, swipe up and down to move through the choices.",
-	"Double tap with one finger: shoot three high-power arrows at double time. In menus, double tap to choose.",
-	"Swipe with two fingers: turn in place to face that way, without stepping.",
-	"Tap and hold with one finger: radar ping, says where the nearest bug is.",
-	"Tap once with two fingers: score, wave and bugs left.",
-	"Double tap with two fingers: health, arrow bombs, and active power-ups or boosts.",
-	"Tap once with three fingers: your position and which way you face.",
-	"Swipe up with three fingers: launch an arrow bomb that explodes bugs nearby.",
-	"Swipe down with three fingers: pause menu. In menus, go back.",
-	"Tap and hold with two fingers: where the nearest power-up is.",
+	"With TalkBack on: double tap with one finger to shoot a double-time burst or choose a menu item.",
+	"With TalkBack on: double tap and hold with one finger, then swipe up, down, left or right to walk and aim (or move through menus).",
+	"Swipe up then down in one motion (double tap and hold with TalkBack on): launch an arrow bomb.",
+	"Swipe down then up in one motion (double tap and hold with TalkBack on): hear where the nearest item or power-up is.",
+	"Swipe left then right in one motion (double tap and hold with TalkBack on): health, arrow bombs, and active power-ups or boosts.",
+	"Swipe right then left in one motion (double tap and hold with TalkBack on): score, wave and bugs left.",
+	"When TalkBack is off or paused: swipe with one finger to walk, double tap with one finger to shoot a double-time burst, swipe up with three fingers for an arrow bomb, swipe with two fingers to turn in place, tap once with two fingers for score, double tap with two fingers for health and bombs, tap and hold with two fingers for nearest item, tap once with three fingers for your position, and swipe down with three fingers to pause.",
+	"Tap and hold with one finger: radar ping, says where the nearest bug is and how many bugs are left.",
 	"Double tap with three fingers, or F12 on a keyboard: on Android, choose where speech goes: automatic, always TalkBack, or always the phone's own voice.",
-	"With TalkBack on, double tap and hold, then swipe without lifting your finger; the game gets that swipe. For quicker play, pause TalkBack with its shortcut. The game notices within 2 seconds and speaks with the phone's own voice, and switches back when TalkBack is on again.",
-	"The Back button pauses the game, or goes back in a menu."
+	"Automatic speech moves between TalkBack and the phone's own voice within 1 second whenever you pause or resume TalkBack.",
+	"The Back button always pauses the game, or goes back in a menu."
 };
 
 // Android speech. Speech goes to TalkBack as an announcement while TalkBack
 // is on, and to the phone's own voice while TalkBack is off or paused, so the
-// game is never silent. The game checks every 2 seconds, so pausing TalkBack
+// game is never silent. The game checks every 1 second, so pausing TalkBack
 // to play with quick gestures moves the speech to the phone's voice by itself.
 // The player can also choose "always TalkBack" or "always the phone's voice".
 int g_speech_mode = SPEECH_AUTO;
 bool g_talkback_running = false;
 bool g_android_talkback = false; // where speech goes right now
 timer g_talkback_check;
+bool g_speech_explicit = false;
+bool g_speech_want_interrupt = true;
+uint64 g_last_tb_speak_ms = 0;
+uint64 g_last_input_ms = 0;
+touch_keyboard_interface@ g_touch_iface = null;
+int g_menu_sim_key = 0;
+
+void say(const string&in text, bool interrupt = true) {
+	g_speech_explicit = true;
+	g_speech_want_interrupt = interrupt;
+	speak(text, interrupt);
+	g_speech_explicit = false;
+	g_speech_want_interrupt = true;
+}
 
 string android_speech_path() {
 	return get_preferences_path("SonaGroop", "ArrowShooter") + "/android_speech.cfg";
@@ -47,19 +59,75 @@ bool talkback_is_running() {
 
 string android_speech_filter(const string&in text) {
 	if (!g_android_talkback) return text;
-	if (!text.empty()) screen_reader_speak(text, true);
+	if (!text.empty()) {
+		uint64 now = ticks();
+		bool do_interrupt = talkback_should_interrupt(g_speech_explicit, g_speech_want_interrupt, now, g_last_tb_speak_ms, g_last_input_ms);
+		screen_reader_speak(text, do_interrupt);
+		g_last_tb_speak_ms = now;
+	}
 	return ""; // nothing left for the phone's own voice
 }
 
-// Looks again whether TalkBack is on. Says so when speech moves.
+void populate_touch_keymap(dictionary@ map, bool talkback_on) {
+	map.set("swipe_up1f", KEY_UP);
+	map.set("swipe_down1f", KEY_DOWN);
+	map.set("swipe_left1f", KEY_LEFT);
+	map.set("swipe_right1f", KEY_RIGHT);
+	if (touch_single_tap_activates(talkback_on)) {
+		map.set("single_tap1f", KEY_RETURN);
+	} else {
+		map.set("double_tap1f", KEY_RETURN);
+	}
+	map.set("long_press1f", KEY_SPACE);
+	// TalkBack-safe 1-pointer compound swipes (drag out and back)
+	map.set("swipe_up_down1f", KEY_B);
+	map.set("swipe_down_up1f", KEY_Q);
+	map.set("swipe_left_right1f", KEY_H);
+	map.set("swipe_right_left1f", KEY_S);
+	// Multi-finger gestures for direct touch / TalkBack paused
+	int[] turn_up = {KEY_LSHIFT, KEY_UP};
+	int[] turn_down = {KEY_LSHIFT, KEY_DOWN};
+	int[] turn_left = {KEY_LSHIFT, KEY_LEFT};
+	int[] turn_right = {KEY_LSHIFT, KEY_RIGHT};
+	map.set("swipe_up2f", turn_up);
+	map.set("swipe_down2f", turn_down);
+	map.set("swipe_left2f", turn_left);
+	map.set("swipe_right2f", turn_right);
+	map.set("single_tap2f", KEY_S);
+	map.set("double_tap2f", KEY_H);
+	map.set("long_press2f", KEY_Q);
+	map.set("single_tap3f", KEY_C);
+	map.set("swipe_up3f", KEY_B);
+	map.set("swipe_down3f", KEY_ESCAPE);
+	map.set("double_tap3f", KEY_F12);
+}
+
+void apply_touch_keymap(bool talkback_on) {
+	if (@g_touch_iface == null) return;
+	g_touch_iface.force_release_all();
+	g_touch_iface.keymap.delete_all();
+	populate_touch_keymap(@g_touch_iface.keymap, talkback_on);
+}
+
+// Looks again whether TalkBack is on. Updates touch mapping and says so when speech or touch mode moves.
 void android_speech_refresh(bool announce) {
 	if (!system_is_mobile) return;
 	g_talkback_check.restart();
+	bool prev_tb = g_talkback_running;
 	g_talkback_running = talkback_is_running();
+	if (g_talkback_running != prev_tb) {
+		apply_touch_keymap(g_talkback_running);
+	}
 	bool now = speech_uses_talkback(g_speech_mode, g_talkback_running);
-	if (now == g_android_talkback) return;
+	bool speech_changed = (now != g_android_talkback);
 	g_android_talkback = now;
-	if (announce) speak(now ? "TalkBack is on. Speech goes through TalkBack." : "TalkBack is off. Speech uses the phone's own voice.", true);
+	if (announce) {
+		if (speech_changed) {
+			say(now ? "TalkBack is on. Double tap to shoot or choose, double tap and hold then swipe to move." : "TalkBack is off. Speech uses the phone's own voice. Swipe to move, double tap to shoot.", true);
+		} else if (g_talkback_running != prev_tb) {
+			say(g_talkback_running ? "TalkBack touch mode on. Double tap to shoot or choose." : "Direct touch mode on. Swipe to move, double tap to shoot.", true);
+		}
+	}
 }
 
 void android_speech_setup() {
@@ -84,14 +152,14 @@ void set_speech_mode(int mode) {
 	g_android_talkback = !speech_uses_talkback(g_speech_mode, talkback_is_running());
 	android_speech_refresh(false);
 	if (!g_android_talkback) screen_reader_speak("Speech: " + speech_mode_name(mode), true);
-	speak("Speech: " + speech_mode_name(mode), true);
+	say("Speech: " + speech_mode_name(mode), true);
 }
 
 // Three-finger double tap or F12: Automatic, then always TalkBack, then
-// always the phone's voice, then back to Automatic.
+// always the phone's own voice, then back to Automatic.
 void android_speech_toggle() {
 	if (!system_is_mobile) {
-		speak("Speech always goes through your screen reader on this computer.", true);
+		say("Speech always goes through your screen reader on this computer.", true);
 		return;
 	}
 	set_speech_mode((g_speech_mode + 1) % 3);
@@ -100,8 +168,8 @@ void android_speech_toggle() {
 // Spoken once at the start on a phone, so the player knows how to play.
 string android_start_hint() {
 	if (!system_is_mobile) return "";
-	if (g_talkback_running) return "TalkBack is on. In the game, double tap and hold before each swipe, or pause TalkBack to use quick gestures; speech then moves to the phone's own voice. The Back button pauses.";
-	return "Swipe to walk, double tap to shoot. How to Play lists all gestures.";
+	if (g_talkback_running) return "TalkBack is on. Double tap to choose or shoot a double-time burst. Double tap and hold then swipe to walk or browse menus, swipe up then down for an arrow bomb, or pause TalkBack for quick one-finger swipes. Press Back to pause.";
+	return "Swipe to walk, double tap to shoot a double-time burst, swipe up then down or three fingers up for an arrow bomb. How to Play lists all gestures.";
 }
 
 void touch_setup() {
@@ -109,36 +177,34 @@ void touch_setup() {
 	if (g_touch_ready) return;
 	g_touch_ready = true;
 	dictionary map;
-	map.set("swipe_up1f", KEY_UP);
-	map.set("swipe_down1f", KEY_DOWN);
-	map.set("swipe_left1f", KEY_LEFT);
-	map.set("swipe_right1f", KEY_RIGHT);
-	map.set("double_tap1f", KEY_RETURN);
-	int[] turn_up = {KEY_LSHIFT, KEY_UP};
-	int[] turn_down = {KEY_LSHIFT, KEY_DOWN};
-	int[] turn_left = {KEY_LSHIFT, KEY_LEFT};
-	int[] turn_right = {KEY_LSHIFT, KEY_RIGHT};
-	map.set("swipe_up2f", turn_up);
-	map.set("swipe_down2f", turn_down);
-	map.set("swipe_left2f", turn_left);
-	map.set("swipe_right2f", turn_right);
-	map.set("long_press1f", KEY_SPACE);
-	map.set("single_tap2f", KEY_S);
-	map.set("double_tap2f", KEY_H);
-	map.set("long_press2f", KEY_Q);
-	map.set("single_tap3f", KEY_C);
-	map.set("swipe_up3f", KEY_B);
-	map.set("swipe_down3f", KEY_ESCAPE);
-	map.set("double_tap3f", KEY_F12);
-	g_touch.add_touch_interface(touch_keyboard_interface(g_touch, map));
+	populate_touch_keymap(@map, g_talkback_running);
+	@g_touch_iface = touch_keyboard_interface(g_touch, map);
+	g_touch.add_touch_interface(g_touch_iface);
+}
+
+bool g_back_escape_down = false;
+
+void touch_release_simulated_keys() {
+	if (g_back_escape_down) {
+		simulate_key_up(KEY_ESCAPE);
+		g_back_escape_down = false;
+	}
+	if (g_menu_sim_key != 0) {
+		simulate_key_up(g_menu_sim_key);
+		g_menu_sim_key = 0;
+	}
 }
 
 // Called on every step of the game and of every menu.
 void touch_monitor() {
 	if (!g_touch_ready) return;
+	if (g_touch.current_finger_count > 0) g_last_input_ms = ticks();
 	g_touch.monitor();
+	if (g_touch.current_finger_count > 0 || key_down(KEY_UP) || key_down(KEY_DOWN) || key_down(KEY_LEFT) || key_down(KEY_RIGHT) || key_down(KEY_RETURN) || key_down(KEY_NUMPAD_ENTER) || key_down(KEY_ESCAPE) || key_down(KEY_AC_BACK)) {
+		g_last_input_ms = ticks();
+	}
 	if (key_pressed(KEY_F12)) android_speech_toggle();
-	if (system_is_mobile && g_talkback_check.elapsed > 2000) android_speech_refresh(true);
+	if (system_is_mobile && g_talkback_check.elapsed > 1000) android_speech_refresh(true);
 }
 
 // The Android Back button works like Escape: pause, or go back in a menu.
@@ -146,18 +212,24 @@ bool back_pressed() {
 	return key_pressed(KEY_ESCAPE) || key_pressed(KEY_AC_BACK);
 }
 
-bool g_back_escape_down = false;
-
 // Runs on every step of every menu: touch gestures, and the Back button
 // pressed as Escape (let go again on the next step).
 void menu_touch_callback(menu@ m, string data) {
 	touch_monitor();
-	if (g_back_escape_down) {
-		simulate_key_up(KEY_ESCAPE);
-		g_back_escape_down = false;
-	}
+	touch_release_simulated_keys();
 	if (key_pressed(KEY_AC_BACK)) {
 		simulate_key_down(KEY_ESCAPE);
 		g_back_escape_down = true;
+	}
+	if (system_is_mobile) {
+		if (key_pressed(KEY_RIGHT)) {
+			g_last_input_ms = ticks();
+			simulate_key_down(KEY_DOWN);
+			g_menu_sim_key = KEY_DOWN;
+		} else if (key_pressed(KEY_LEFT)) {
+			g_last_input_ms = ticks();
+			simulate_key_down(KEY_UP);
+			g_menu_sim_key = KEY_UP;
+		}
 	}
 }

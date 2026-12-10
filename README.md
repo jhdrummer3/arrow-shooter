@@ -9,8 +9,8 @@
 - **Target alignment tick**: Optional gentle harmonic tick alerts you when a bug is lined up straight in front of your bow, rising in pitch as the bug gets closer.
 - **5 Bug types and Boss waves**: Beetles, Flies, Wasps, Armored Tank Beetles, and the Swarm Queen Boss on every 5th wave.
 - **In-game items, power-ups, and 4 modes**: Health Potion, Medkit, Arrow Bomb Crate, Rapid Quiver, Piercing Arrows, and Power Boost (double damage, arrow speed, score, and faster movement) across Easy, Normal, Hard, and Practice Arena modes.
-- **Full screen reader support on every system**: Speaks menus, status checks, radar distances, and wave announcements through NVDA (or JAWS, Narrator) on Windows, Linda (or Orca) on Sona and Linux, and TalkBack on Android. Falls back to SAPI, speech-dispatcher, or the phone's voice when no screen reader runs. On Android the game notices by itself whether TalkBack is on, and checks again every 2 seconds. Plus an interactive **Learn Game Sounds** menu.
-- **Touch gestures**: Swipe to walk and aim, double tap to shoot, three-finger swipe up for Arrow Bombs, and more. See README.txt for the full list.
+- **Full screen reader support on every system**: Speaks menus, status checks, radar distances, and wave announcements through NVDA (or JAWS, Narrator) on Windows, Linda (or Orca) on Sona and Linux, and TalkBack on Android. Falls back to SAPI, speech-dispatcher, or the phone's voice when no screen reader runs. On Android the game detects TalkBack every second, queues startup and menu speech without cutting off, adapts tap and compound-swipe gestures for TalkBack, and fires full double-time bursts on every tap. Plus an interactive **Learn Game Sounds** menu.
+- **Touch gestures**: With TalkBack on, double tap to select or fire a double-time burst, double tap and hold then swipe to move, and use compound swipes (up-down for Arrow Bombs, down-up for items, left-right for health, right-left for score). Pause TalkBack for instant 1/2/3-finger gestures. See README.txt for the full list.
 - **Spoken power-ups and items**: When an item appears the game says what it is and where. Press Q to hear it again.
 
 ## Controls
@@ -30,7 +30,7 @@
 ## Installing
 
 - **Windows**: download `ArrowShooter-Windows.zip` from the latest GitHub Release, extract it, and run `ArrowShooter.exe`. NVDA reads the game.
-- **Android**: download `ArrowShooter.apk` from the latest release and open it to install. TalkBack reads the game while it is on, and the phone's own voice speaks when TalkBack is off or paused. With TalkBack on, double tap and hold, then swipe. Pause TalkBack for quicker play.
+- **Android**: download `ArrowShooter.apk` from the latest release and open it to install. TalkBack reads the game seamlessly without cutting off announcements, a single TalkBack double-tap selects menu items or fires a double-time burst, and TalkBack-safe compound swipes launch Arrow Bombs and check items or status. The phone's own voice takes over within 1 second if TalkBack is off or paused.
 - **Sona**: run `sona/install-local.sh` in this folder. Arrow Shooter appears in the menu under Games, and Linda reads it.
 - **Other Linux**: download `ArrowShooter-Linux.tar.gz`, extract it, and run `./ArrowShooter`. On NixOS, use `nix-build` instead.
 

@@ -80,7 +80,7 @@ class AudioManager {
 		float by = 0.0;
 		string desc = world.radar_report(bx, by);
 		pool.play_extended_2d("sounds/radar_ping.wav", world.player_x, world.player_y, bx, by, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 0.0, 100.0);
-		speak(desc, true);
+		say(desc, true);
 	}
 
 	void sync_world(GameWorld@ world, GameSettings@ settings, float dt) {
@@ -95,17 +95,17 @@ class AudioManager {
 				string sf = "sounds/step" + random(1, 3) + ".wav";
 				pool.play_stationary_extended(sf, false, 0.0, 0.0, -4.0, float(random(96, 104)));
 				if (settings.speak_direction && evt.int_val != last_step_dir) {
-					speak(dir_name(evt.int_val), true);
+					say(dir_name(evt.int_val), true);
 				}
 				last_step_dir = evt.int_val;
 			} else if (evt.type == EVT_TURN) {
 				pool.play_extended_2d("sounds/turn.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, -3.0, 100.0);
-				if (settings.speak_direction) speak(evt.text, true);
+				if (settings.speak_direction) say(evt.text, true);
 				last_step_dir = evt.int_val;
 			} else if (evt.type == EVT_WALL) {
 				pool.play_extended_2d("sounds/wall.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 0.0, 100.0);
 				if (wall_speak_timer <= 0.0) {
-					speak("Fence", true);
+					say("Fence", true);
 					wall_speak_timer = 0.85;
 				}
 			} else if (evt.type == EVT_SHOOT) {
@@ -115,10 +115,10 @@ class AudioManager {
 				pool.play_extended_2d("sounds/bomb_shoot.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 0.0, 100.0);
 			} else if (evt.type == EVT_BOMB_EXPLODE) {
 				pool.play_extended_2d("sounds/bomb_explode.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 1.5, 100.0);
-				if (!evt.text.empty() && !world.game_over) speak(evt.text, false);
+				if (!evt.text.empty() && !world.game_over) say(evt.text, false);
 			} else if (evt.type == EVT_BOMB_EMPTY) {
 				pool.play_stationary_extended("sounds/bomb_empty.wav", false, 0.0, 0.0, 0.0, 100.0);
-				speak(evt.text, true);
+				say(evt.text, true);
 			} else if (evt.type == EVT_ARROW_WALL) {
 				pool.play_extended_2d("sounds/arrow_wall.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, -3.0, 100.0);
 			} else if (evt.type == EVT_BUG_SPAWN) {
@@ -130,14 +130,14 @@ class AudioManager {
 				pool.play_extended_2d(sp, world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, 0.0, float(random(95, 106)));
 			} else if (evt.type == EVT_BOSS_KILL) {
 				pool.play_stationary_extended("sounds/boss_defeat.wav", false, 0.0, 0.0, 0.0, 100.0);
-				speak(evt.text, true);
+				say(evt.text, true);
 			} else if (evt.type == EVT_PLAYER_HURT) {
 				pool.play_stationary_extended("sounds/player_hurt.wav", false, 0.0, 0.0, 0.0, 100.0);
-				if (!world.game_over) speak(evt.text, true);
+				if (!world.game_over) say(evt.text, true);
 			} else if (evt.type == EVT_PICKUP_SPAWN) {
 				// Its own sound (not the aiming tick), and where it is.
 				pool.play_extended_2d("sounds/pickup_get.wav", world.player_x, world.player_y, evt.x, evt.y, 0.0, 0, 0, 0, 0, false, 0.0, 0.0, -4.0, 80.0);
-				if (!world.game_over) speak(evt.text + " appeared, " + describe_offset(evt.x - world.player_x, evt.y - world.player_y) + ". Press Q to find it.", false);
+				if (!world.game_over) say(evt.text + " appeared, " + describe_offset(evt.x - world.player_x, evt.y - world.player_y) + ". Press Q to find it.", false);
 			} else if (evt.type == EVT_PICKUP_GET) {
 				string ps = "sounds/pickup_get.wav";
 				float ppitch = 100.0;
@@ -152,13 +152,13 @@ class AudioManager {
 					ppitch = 88.0;
 				}
 				pool.play_stationary_extended(ps, false, 0.0, 0.0, 0.0, ppitch);
-				speak(evt.text, false);
+				say(evt.text, false);
 			} else if (evt.type == EVT_WAVE_START) {
 				pool.play_stationary_extended("sounds/wave_start.wav", false, 0.0, 0.0, -2.0, 100.0);
-				speak(evt.text, true);
+				say(evt.text, true);
 			} else if (evt.type == EVT_WAVE_CLEAR) {
 				pool.play_stationary_extended("sounds/wave_clear.wav", false, 0.0, 0.0, -1.0, 100.0);
-				speak(evt.text, true);
+				say(evt.text, true);
 			}
 		}
 

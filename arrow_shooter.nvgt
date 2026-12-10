@@ -10,6 +10,7 @@
 #include "src/touch_controls.nvgt"
 
 void drain_keys() {
+	touch_release_simulated_keys();
 	timer t;
 	while (t.elapsed < 300) {
 		touch_monitor();
@@ -40,7 +41,7 @@ void speak_health_status(GameWorld@ world) {
 	if (world.boost_timer > 0.0) {
 		msg += ", Power boost " + as_round_int(world.boost_timer) + " seconds";
 	}
-	speak(msg, true);
+	say(msg, true);
 }
 
 void speak_score_status(GameWorld@ world) {
@@ -51,7 +52,7 @@ void speak_score_status(GameWorld@ world) {
 	if (world.combo > 1) {
 		msg += ", Combo " + world.combo;
 	}
-	speak(msg, true);
+	say(msg, true);
 }
 
 string handle_pause_overlay(GameWorld@ world, GameSettings@ settings, HighScores@ scores, AudioManager@ audio) {
@@ -61,8 +62,10 @@ string handle_pause_overlay(GameWorld@ world, GameSettings@ settings, HighScores
 		if (choice == "resume") {
 			drain_keys();
 			audio.resume_world(settings);
-			speak("Resumed", true);
+			say("Resumed", true);
 			return "resume";
+		} else if (choice == "full_status") {
+			say(world.describe_full_status(), true);
 		} else if (choice == "learn_sounds") {
 			show_learn_sounds_menu();
 		} else if (choice == "how_to_play") {
@@ -115,7 +118,7 @@ string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, Audi
 		// Quick pause toggle with P
 		if (key_pressed(KEY_P)) {
 			audio.pause_world();
-			speak("Paused. Press P to resume or Escape for menu.", true);
+			say("Paused. Press P to resume or Escape for menu.", true);
 			while (true) {
 				wait(10);
 				touch_monitor();
@@ -128,7 +131,7 @@ string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, Audi
 				if (key_pressed(KEY_P)) {
 					drain_keys();
 					audio.resume_world(settings);
-					speak("Resumed", true);
+					say("Resumed", true);
 					break;
 				}
 				if (back_pressed()) {
@@ -178,13 +181,15 @@ string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, Audi
 			}
 		}
 
-		// Launch Arrow Bombs with B, F, or Ctrl+Enter; shoot high-power triple arrows at double time with Enter.
+		// Launch Arrow Bombs with B, F, or Ctrl+Enter; shoot high-power triple arrows at double time with Enter
+		// (or fire a full double-time burst on mobile touch taps).
 		bool ctrl_held = key_down(KEY_LCTRL) || key_down(KEY_RCTRL);
 		if (key_pressed(KEY_B) || key_pressed(KEY_F) || (ctrl_held && (key_pressed(KEY_RETURN) || key_pressed(KEY_NUMPAD_ENTER)))) {
 			world.shoot_bomb();
 		} else if (!ctrl_held) {
 			if (key_pressed(KEY_RETURN) || key_pressed(KEY_NUMPAD_ENTER)) {
-				world.shoot_arrow(false);
+				if (system_is_mobile) world.trigger_touch_shot(3);
+				else world.shoot_arrow(false);
 			} else if (key_down(KEY_RETURN) || key_down(KEY_NUMPAD_ENTER)) {
 				world.shoot_arrow(true);
 			}
@@ -195,13 +200,13 @@ string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, Audi
 			audio.play_radar(world);
 		}
 		if (key_pressed(KEY_C)) {
-			speak("Position " + as_round_int(world.player_x) + ", " + as_round_int(world.player_y) + ", facing " + dir_name(world.player_dir), true);
+			say("Position " + as_round_int(world.player_x) + ", " + as_round_int(world.player_y) + ", facing " + dir_name(world.player_dir), true);
 		}
 		if (key_pressed(KEY_H)) {
 			speak_health_status(world);
 		}
 		if (key_pressed(KEY_Q)) {
-			speak(world.describe_nearest_pickup(), true);
+			say(world.describe_nearest_pickup(), true);
 		}
 		if (key_pressed(KEY_S)) {
 			speak_score_status(world);
@@ -209,25 +214,25 @@ string run_game(int difficulty, GameSettings@ settings, HighScores@ scores, Audi
 		if (key_pressed(KEY_T)) {
 			settings.target_lock = !settings.target_lock;
 			settings.save();
-			speak("Target alignment tick " + (settings.target_lock ? "on" : "off"), true);
+			say("Target alignment tick " + (settings.target_lock ? "on" : "off"), true);
 		}
 		if (key_pressed(KEY_TAB)) {
 			settings.hrtf = !settings.hrtf;
 			audio.apply_settings(settings, true);
 			settings.save();
-			speak("3D HRTF audio " + (settings.hrtf ? "on" : "off"), true);
+			say("3D HRTF audio " + (settings.hrtf ? "on" : "off"), true);
 		}
 		if (key_pressed(KEY_MINUS) || key_pressed(KEY_PAGEDOWN)) {
 			settings.master_volume = as_clampi(settings.master_volume - 3, -30, 0);
 			audio.apply_settings(settings, true);
 			settings.save();
-			speak("Volume " + format_volume_label(settings.master_volume), true);
+			say("Volume " + format_volume_label(settings.master_volume), true);
 		}
 		if (key_pressed(KEY_EQUALS) || key_pressed(KEY_PAGEUP)) {
 			settings.master_volume = as_clampi(settings.master_volume + 3, -30, 0);
 			audio.apply_settings(settings, true);
 			settings.save();
-			speak("Volume " + format_volume_label(settings.master_volume), true);
+			say("Volume " + format_volume_label(settings.master_volume), true);
 		}
 
 		world.update(dt);
@@ -263,10 +268,12 @@ void main() {
 
 	touch_setup();
 	string hint = android_start_hint();
-	speak("Welcome to Arrow Shooter! " + hint, true);
+	say("Welcome to Arrow Shooter! " + hint, true);
 
+	bool first_menu = true;
 	while (true) {
-		string choice = show_main_menu();
+		string choice = show_main_menu(first_menu);
+		first_menu = false;
 		int diff = -1;
 		if (choice == "play_normal") diff = DIFF_NORMAL;
 		else if (choice == "play_easy") diff = DIFF_EASY;
@@ -286,7 +293,7 @@ void main() {
 				settings.save();
 				scores.save();
 				audio.stop_all(true);
-				speak("Goodbye!", true);
+				say("Goodbye!", true);
 				wait(300);
 				exit();
 			} else {
@@ -298,6 +305,6 @@ void main() {
 	settings.save();
 	scores.save();
 	audio.stop_all(true);
-	speak("Goodbye!", true);
+	say("Goodbye!", true);
 	wait(250);
 }

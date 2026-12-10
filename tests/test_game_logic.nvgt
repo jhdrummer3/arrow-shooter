@@ -467,6 +467,38 @@ void test_arrow_bombs_and_arena_items() {
 	assert_true(names.describe_nearest_pickup().find("Power Boost") == 0, "Describes Power Boost item");
 }
 
+void test_talkback_and_android_burst() {
+	assert_true(touch_single_tap_activates(true), "TalkBack mode maps single_tap1f for immediate double-tap");
+	assert_true(!touch_single_tap_activates(false), "Direct touch mode uses double_tap1f");
+
+	assert_true(!talkback_should_interrupt(true, false, 1000, 950, 900), "Explicit false does not interrupt");
+	assert_true(talkback_should_interrupt(true, true, 1000, 950, 900), "Explicit true interrupts");
+	assert_true(!talkback_should_interrupt(false, true, 1200, 1000, 900), "Implicit rapid call within 450ms queues cleanly");
+	assert_true(talkback_should_interrupt(false, true, 1200, 1000, 1100), "Implicit call after new input interrupts");
+	assert_true(talkback_should_interrupt(false, true, 1600, 1000, 900), "Implicit call after 500ms interrupts");
+
+	GameWorld w;
+	w.reset(DIFF_NORMAL);
+	w.allow_random_drops = false;
+	w.bugs_remaining_to_spawn = 1;
+	w.spawn_timer = 999.0;
+	w.turn_player(DIR_UP);
+	assert_true(w.trigger_touch_shot(3), "Touch shot fires first volley");
+	assert_eq_int(w.arrows_fired, 3, "First volley fires 3 arrows");
+	assert_eq_int(w.auto_burst_remaining, 2, "Two burst volleys queued");
+	for (int i = 0; i < 8; i++) w.update(0.03);
+	assert_eq_int(w.arrows_fired, 9, "Touch burst completes all 3 double-time volleys (9 arrows)");
+	assert_eq_int(w.auto_burst_remaining, 0, "Burst counter reaches zero");
+
+	w.spawn_bug_at(BUG_WASP, 10.0, 14.0);
+	w.spawn_pickup_at(PICKUP_BOOST, 12.0, 10.0);
+	string full = w.describe_full_status();
+	assert_true(full.find("Health 5 of 5") >= 0, "Full status includes health");
+	assert_true(full.find("3 arrow bombs") >= 0, "Full status includes arrow bombs");
+	assert_true(full.find("Wasp") >= 0, "Full status includes nearest bug");
+	assert_true(full.find("Power Boost") >= 0, "Full status includes nearest item");
+}
+
 void main() {
 	test_spawn_and_walls();
 	test_movement_and_turn_in_place();
@@ -481,6 +513,7 @@ void main() {
 	test_radar_query();
 	test_places_and_speech_choice();
 	test_arrow_bombs_and_arena_items();
+	test_talkback_and_android_burst();
 
 	println("Arrow Shooter Logic Tests: " + g_passed + " passed, " + g_failed + " failed.");
 	if (g_failed > 0) exit(1);

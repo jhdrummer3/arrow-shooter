@@ -1,4 +1,4 @@
-Arrow Shooter v1.4.0
+Arrow Shooter v1.5.0
 Accessible Directional Bug-Shooting Audio Game
 for Windows (NVDA), Linux and Sona (Linda), and Android (TalkBack)
 Built with NVGT (NonVisual Gaming Toolkit)
@@ -55,33 +55,42 @@ press Q to hear where it is:
 
 TOUCH SCREEN AND ANDROID
 ------------------------
-- Swipe up, down, left or right with one finger: walk and aim that way.
-  In menus, swipe up and down to move through the choices.
-- Double tap with one finger: shoot three high-power arrows at double time.
-  In menus, double tap to choose.
-- Swipe with two fingers: turn in place to face that way.
-- Tap and hold with one finger: radar ping.
-- Tap once with two fingers: score, wave and bugs left.
-- Double tap with two fingers: health, arrow bombs, and power-ups or boosts.
-- Tap once with three fingers: your position and which way you face.
-- Swipe up with three fingers: launch an arrow bomb.
-- Swipe down with three fingers, or the Back button: pause, or go back in a menu.
-- Tap and hold with two fingers: where the nearest power-up is.
+- With TalkBack on:
+  - Double tap with one finger: shoot a double-time burst of three rapid triple-arrow volleys! In menus, double tap to choose an item.
+  - Double tap and hold with one finger, then swipe up, down, left or right: walk and aim, or browse menus.
+  - Swipe up then down in one motion (double tap and hold first): launch an arrow bomb.
+  - Swipe down then up in one motion (double tap and hold first): hear where the nearest item or power-up is.
+  - Swipe left then right in one motion (double tap and hold first): hear health, arrow bombs, and active power-ups or boosts.
+  - Swipe right then left in one motion (double tap and hold first): hear score, wave, and bugs left.
+  - Tap and hold with one finger (or double tap and hold): radar ping.
+- With TalkBack off or paused:
+  - Swipe up, down, left or right with one finger: walk and aim that way. In menus, swipe up, down, left or right to move through choices.
+  - Double tap with one finger: shoot a double-time burst of three rapid triple-arrow volleys. In menus, double tap to choose.
+  - Swipe with two fingers: turn in place to face that way.
+  - Tap and hold with one finger: radar ping.
+  - Tap once with two fingers: score, wave and bugs left.
+  - Double tap with two fingers: health, arrow bombs, and power-ups or boosts.
+  - Tap and hold with two fingers: where the nearest power-up is.
+  - Tap once with three fingers: your position and which way you face.
+  - Swipe up with three fingers: launch an arrow bomb.
+  - Swipe down with three fingers, or the Back button: pause, or go back in a menu.
 - Double tap with three fingers, or F12: choose where speech goes: automatic,
   always TalkBack, or always the phone's own voice. Also in Settings, under
   Phone Speech. The game remembers your choice.
 
 PLAYING WITH TALKBACK
 ---------------------
-- Speech is automatic: while TalkBack is on, the game speaks through TalkBack.
-  While TalkBack is off or paused, it uses the phone's own voice. The game
-  checks every 2 seconds and tells you when speech moves.
-- With TalkBack on, double tap and hold, then swipe without lifting your
-  finger. The game gets that swipe.
-- For quicker play, pause TalkBack with its shortcut while you play. Speech
-  moves to the phone's own voice by itself. Turn TalkBack back on afterwards,
-  and speech goes back to TalkBack.
-- The Back button always pauses the game, or goes back in a menu.
+- Speech and touch controls adapt automatically: while TalkBack is on, the game
+  speaks through TalkBack, queues related announcements so startup and menu
+  prompts do not cut each other off, and lets a single TalkBack double-tap
+  shoot or choose a menu item right away.
+- While TalkBack is off or paused, the game checks every 1 second, switches to
+  the phone's own voice, and enables quick one-finger swipes and multi-finger
+  gestures automatically.
+- With TalkBack on, you can also pause TalkBack with its shortcut for quick
+  one-finger swipes, then turn TalkBack back on afterwards.
+- The Back button always pauses the game (with a Read Full Status option right
+  in the pause menu), or goes back in a menu.
 
 SCREEN READERS AND SPEECH
 -------------------------

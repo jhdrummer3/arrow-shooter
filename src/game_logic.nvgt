@@ -143,6 +143,18 @@ string speech_mode_name(int mode) {
 	return "Automatic, TalkBack when it is on";
 }
 
+bool touch_single_tap_activates(bool talkback_running) {
+	return talkback_running;
+}
+
+bool talkback_should_interrupt(bool explicit_interrupt, bool want_interrupt, uint64 now_ms, uint64 last_speak_ms, uint64 last_input_ms) {
+	if (explicit_interrupt) return want_interrupt;
+	if (last_speak_ms > 0 && now_ms >= last_speak_ms && (now_ms - last_speak_ms) < 450 && last_input_ms <= last_speak_ms) {
+		return false;
+	}
+	return true;
+}
+
 class Bug {
 	int id;
 	int type;
@@ -391,6 +403,7 @@ class GameWorld {
 	int bombs_fired;
 	int arrow_bombs;
 	int max_arrow_bombs;
+	int auto_burst_remaining;
 	bool game_over;
 
 	float invuln_timer;
@@ -442,6 +455,7 @@ class GameWorld {
 		bombs_fired = 0;
 		arrow_bombs = (diff == DIFF_PRACTICE) ? 99 : 3;
 		max_arrow_bombs = (diff == DIFF_PRACTICE) ? 99 : 9;
+		auto_burst_remaining = 0;
 		game_over = false;
 
 		invuln_timer = 0.0;
@@ -588,6 +602,16 @@ class GameWorld {
 		int overdrive = (rapid_timer > 0.0 || boost_timer > 0.0) ? 1 : 0;
 		emit(EVT_SHOOT, player_x + dir_dx(player_dir) * 0.5, player_y + dir_dy(player_dir) * 0.5, overdrive);
 		return true;
+	}
+
+	bool trigger_touch_shot(int burst_volleys = 3) {
+		if (game_over) return false;
+		bool fired = shoot_arrow(true);
+		int extra = fired ? (burst_volleys - 1) : burst_volleys;
+		if (extra > auto_burst_remaining) {
+			auto_burst_remaining = as_clampi(extra, 0, 5);
+		}
+		return fired;
 	}
 
 	bool shoot_bomb() {
@@ -1063,6 +1087,12 @@ class GameWorld {
 		if (piercing_timer > 0.0) piercing_timer = as_clampf(piercing_timer - dt, 0.0, 60.0);
 		if (boost_timer > 0.0) boost_timer = as_clampf(boost_timer - dt, 0.0, 60.0);
 
+		if (auto_burst_remaining > 0 && fire_cooldown_timer <= 0.0) {
+			if (shoot_arrow(true)) {
+				auto_burst_remaining--;
+			}
+		}
+
 		update_arrows(dt);
 		update_bugs(dt);
 		if (game_over) return;
@@ -1206,6 +1236,25 @@ class GameWorld {
 		Pickup@ p = get_nearest_pickup();
 		if (@p == null) return "No power-ups in the garden";
 		return pickup_type_name(p.type) + ", " + describe_offset(p.x - player_x, p.y - player_y) + ", " + as_round_int(p.life_timer) + " seconds left";
+	}
+
+	string describe_full_status() {
+		string msg = (difficulty == DIFF_PRACTICE)
+			? "Practice mode, infinite health, infinite arrow bombs"
+			: ("Health " + hp + " of " + max_hp + ", " + arrow_bombs + " arrow bombs");
+		if (rapid_timer > 0.0) msg += ", Rapid quiver " + as_round_int(rapid_timer) + " seconds";
+		if (piercing_timer > 0.0) msg += ", Piercing arrows " + as_round_int(piercing_timer) + " seconds";
+		if (boost_timer > 0.0) msg += ", Power boost " + as_round_int(boost_timer) + " seconds";
+		msg += ". Score " + score + ", Wave " + wave;
+		if (difficulty != DIFF_PRACTICE) msg += ", " + total_bugs_left_in_wave() + " bugs left";
+		float bx = 0.0;
+		float by = 0.0;
+		msg += ". Nearest bug: " + describe_nearest_bug(bx, by);
+		Pickup@ p = get_nearest_pickup();
+		if (@p != null) {
+			msg += ". Nearest item: " + describe_nearest_pickup();
+		}
+		return msg;
 	}
 
 	void prune_dead() {

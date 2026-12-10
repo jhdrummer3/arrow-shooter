@@ -18,8 +18,12 @@ menu@ create_game_menu(string intro_text) {
 	return m;
 }
 
-string show_main_menu() {
-	menu@ m = create_game_menu("Arrow Shooter main menu. Use up and down arrows and press enter to select.");
+string show_main_menu(bool first_open = false) {
+	string intro = system_is_mobile
+		? ("Arrow Shooter main menu. " + (g_talkback_running ? "Double tap to select, or double tap and hold then swipe to move." : "Swipe to move and double tap to select."))
+		: "Arrow Shooter main menu. Use up and down arrows and press enter to select.";
+	menu@ m = create_game_menu(intro);
+	m.intro_interrupt = !first_open;
 	m.add_item("Play Game, Normal", "play_normal");
 	m.add_item("Play Game, Easy", "play_easy");
 	m.add_item("Play Game, Hard", "play_hard");
@@ -37,8 +41,12 @@ string show_main_menu() {
 string show_pause_menu(GameWorld@ world) {
 	string bomb_info = (world.difficulty == DIFF_PRACTICE) ? "Infinite arrow bombs" : (world.arrow_bombs + " arrow bombs");
 	string status = "Game paused. Wave " + world.wave + ", Score " + world.score + ", Health " + world.hp + " of " + world.max_hp + ", " + bomb_info + ".";
-	menu@ m = create_game_menu(status + " Use up and down arrows to choose.");
+	string nav_hint = system_is_mobile
+		? (g_talkback_running ? " Double tap to choose, or double tap and hold then swipe." : " Swipe to move and double tap to choose.")
+		: " Use up and down arrows to choose.";
+	menu@ m = create_game_menu(status + nav_hint);
 	m.add_item("Resume Game", "resume");
+	m.add_item("Read Full Status", "full_status");
 	m.add_item("Learn Game Sounds", "learn_sounds");
 	m.add_item("How to Play", "how_to_play");
 	m.add_item("Settings", "settings");
@@ -63,7 +71,7 @@ string show_game_over_menu(GameWorld@ world, bool is_new_record) {
 		int idx = m.run();
 		if (idx < 0) return "main_menu";
 		if (m.selected_item_id == "summary") {
-			speak(headline, true);
+			say(headline, true);
 			m.automatic_intro = false;
 			continue;
 		}
@@ -157,7 +165,7 @@ void show_learn_sounds_menu() {
 		if (preview.load(files[m.selected_item])) {
 			preview.play();
 		} else {
-			speak("Unable to load sound", true);
+			say("Unable to load sound", true);
 		}
 	}
 }
@@ -186,7 +194,7 @@ void show_how_to_play_menu() {
 	while (true) {
 		int idx = m.run();
 		if (idx < 0 || m.selected_item_id == "back") return;
-		speak(m.get_item_text(idx), true);
+		say(m.get_item_text(idx), true);
 		m.automatic_intro = false;
 	}
 }
@@ -200,7 +208,7 @@ void show_high_scores_menu(HighScores@ scores) {
 	while (true) {
 		int idx = m.run();
 		if (idx < 0 || m.selected_item_id == "back") return;
-		speak(m.get_item_text(idx), true);
+		say(m.get_item_text(idx), true);
 		m.automatic_intro = false;
 	}
 }
@@ -236,26 +244,26 @@ void show_settings_menu(GameSettings@ settings, AudioManager@ audio, bool in_gam
 			settings.save();
 			string lbl = "3D HRTF Headphone Audio: " + (settings.hrtf ? "On" : "Off");
 			m.set_item_text(i_hrtf, lbl);
-			speak(lbl, true);
+			say(lbl, true);
 		} else if (id == "target_lock") {
 			settings.target_lock = !settings.target_lock;
 			settings.save();
 			string lbl = "Target Alignment Tick: " + (settings.target_lock ? "On" : "Off");
 			m.set_item_text(i_lock, lbl);
-			speak(lbl, true);
+			say(lbl, true);
 		} else if (id == "speak_direction") {
 			settings.speak_direction = !settings.speak_direction;
 			settings.save();
 			string lbl = "Speak Direction When Turning: " + (settings.speak_direction ? "On" : "Off");
 			m.set_item_text(i_dir, lbl);
-			speak(lbl, true);
+			say(lbl, true);
 		} else if (id == "ambience") {
 			settings.ambience = !settings.ambience;
 			audio.apply_settings(settings, in_game);
 			settings.save();
 			string lbl = "Garden Background Ambience: " + (settings.ambience ? "On" : "Off");
 			m.set_item_text(i_amb, lbl);
-			speak(lbl, true);
+			say(lbl, true);
 		} else if (id == "volume") {
 			settings.master_volume -= 3;
 			if (settings.master_volume < -30) settings.master_volume = 0;
@@ -263,7 +271,7 @@ void show_settings_menu(GameSettings@ settings, AudioManager@ audio, bool in_gam
 			settings.save();
 			string lbl = "Master Volume: " + format_volume_label(settings.master_volume);
 			m.set_item_text(i_vol, lbl);
-			speak(lbl, true);
+			say(lbl, true);
 		} else if (id == "phone_speech") {
 			set_speech_mode((g_speech_mode + 1) % 3);
 			m.set_item_text(i_phone, "Phone Speech: " + speech_mode_name(g_speech_mode));
